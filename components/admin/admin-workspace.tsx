@@ -18,6 +18,7 @@ import {
   ShoppingBag,
   Trophy,
   Users,
+  Video,
   X,
   type LucideIcon
 } from "lucide-react";
@@ -59,6 +60,7 @@ const navigationGroups: AdminNavigationGroup[] = [
     items: [
       { href: "/admin/news", label: "News & Editorial", icon: Newspaper },
       { href: "/admin/media", label: "Media Library", icon: Image },
+      { href: "/admin/videos", label: "YouTube Videos & Live", icon: Video },
       { href: "/admin/store", label: "Store", icon: ShoppingBag }
     ]
   },

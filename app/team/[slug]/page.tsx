@@ -44,7 +44,11 @@ export default async function PlayerProfilePage({
   const player = await getPublishedPlayerBySlug(slug);
   if (!player) notFound();
 
-  const backHref = player.roster_status === "former" ? "/team/former" : "/team";
+  const backHref = player.roster_status === "former"
+    ? "/team/former"
+    : player.squad_group === "first_team"
+      ? "/team"
+      : `/team?section=${player.squad_group}`;
   const backLabel = player.roster_status === "former" ? "Former players" : "First Team";
 
   return (

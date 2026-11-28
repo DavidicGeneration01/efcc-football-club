@@ -10,7 +10,7 @@ export function SiteFooter() {
           <p className="footer-note mt-3">The official digital home of EFCC Football Club, Garki Area 3, Abuja, Nigeria. Club news, matches, players and official merchandise.</p>
         </div>
         <div className="footer-links">
-          <Link href="/club">The Club</Link><Link href="/team">First Team</Link><Link href="/matches">Matches</Link><Link href="/news">News</Link><Link href="/media">Media</Link><Link href="/shop">Store</Link><Link href="/contact">Contact</Link>
+          <Link href="/club">About</Link><Link href="/team">First Team</Link><Link href="/matches">Matches</Link><Link href="/news">Blog</Link><Link href="/media">Media</Link><Link href="/shop">Store</Link><Link href="/contact">Contact</Link><Link href="/privacy">Privacy Policy</Link><Link href="/terms">Terms</Link>
         </div>
       </div>
       <div className="footer-bottom">© {new Date().getFullYear()} EFCC Football Club · All rights reserved</div>

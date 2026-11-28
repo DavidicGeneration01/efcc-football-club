@@ -2,8 +2,13 @@ import Link from "next/link";
 import { PlayerForm } from "@/components/admin/player-form";
 import { newsStaffRoles, requireStaffRole } from "@/lib/auth/require-staff-role";
 
-export default async function NewPlayerPage() {
+export default async function NewPlayerPage({
+  searchParams
+}: {
+  searchParams: Promise<{ notice?: string }>;
+}) {
   await requireStaffRole(newsStaffRoles, "/admin");
+  const { notice } = await searchParams;
 
   return (
     <div>
@@ -16,7 +21,7 @@ export default async function NewPlayerPage() {
         Create the player record as a draft. After saving, upload the player photograph and preview the profile.
       </p>
       <div className="mt-7 border border-neutral-200 bg-white p-5 sm:p-8">
-      <PlayerForm player={null} />
+      <PlayerForm player={null} notice={notice} />
       </div>
     </div>
   );

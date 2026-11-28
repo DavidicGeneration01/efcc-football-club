@@ -16,7 +16,7 @@ export async function GET(
     .select("storage_path")
     .eq("id", id)
     .eq("media_type", "image")
-    .eq("usage_scope", "library")
+    .in("usage_scope", ["library", "news_content"])
     .maybeSingle();
   if (mediaError) {
     console.error("Could not load article media metadata.", mediaError);

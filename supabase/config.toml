@@ -1,0 +1,7 @@
+project_id = "onvslvjxeeatvanybjsk"
+
+[functions.youtube-oauth-callback]
+verify_jwt = false
+
+[functions.youtube-reconcile]
+verify_jwt = false

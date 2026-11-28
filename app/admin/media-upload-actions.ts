@@ -1,10 +1,20 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { newsStaffRoles, requireStaffRole, type StaffRole } from "@/lib/auth/require-staff-role";
+import { revalidatePath } from "next/cache";
+import { requireStaffRole } from "@/lib/auth/require-staff-role";
 import { createClient } from "@/lib/supabase/server";
-import { parseNewsContent, serializeNewsContent } from "@/lib/news/content";
 import { isUuid } from "@/lib/news/validation";
+import {
+  canCleanupOwnedDraftMedia,
+  getImageExtension,
+  getModuleMediaScope,
+  hasExpectedImageSignature,
+  isUploadModule,
+  MAX_IMAGE_UPLOAD_BYTES,
+  uploadModuleRoles,
+  type ModuleMediaScope
+} from "@/lib/media/upload-validation";
 
 export type SharedMediaUploadState = {
   status: "idle" | "success" | "error";
@@ -14,32 +24,32 @@ export type SharedMediaUploadState = {
   previewUrl?: string;
 };
 
-const allowedTypes = new Map([
-  ["image/jpeg", "jpg"],
-  ["image/png", "png"],
-  ["image/webp", "webp"]
-]);
-
-const moduleRoles: Record<string, readonly StaffRole[]> = {
-  news: newsStaffRoles,
-  team: ["super_admin", "admin", "editor"],
-  matches: ["super_admin", "admin", "editor"],
-  club: ["super_admin", "admin", "editor"],
-  honours: ["super_admin", "admin", "editor"],
-  store: ["super_admin", "admin", "shop_manager"]
-};
-
-function hasExpectedSignature(type: string, bytes: Uint8Array) {
-  if (type === "image/jpeg") return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (type === "image/png") return String.fromCharCode(...bytes.slice(0, 8)) === "\x89PNG\r\n\u001a\n";
-  if (type === "image/webp") {
-    return String.fromCharCode(...bytes.slice(0, 4)) === "RIFF"
-      && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
-  }
-  return false;
+function refreshPlayerPhotoPaths(playerId: string, slug: string) {
+  revalidatePath("/admin/team");
+  revalidatePath(`/admin/team/${playerId}/edit`);
+  revalidatePath("/team");
+  revalidatePath("/team/former");
+  revalidatePath("/first-team");
+  revalidatePath(`/team/${slug}`);
 }
 
-type ModuleMediaScope = "library" | "player_photo";
+function refreshStaffPhotoPaths(memberId: string, slug: string) {
+  revalidatePath("/admin/team/staff");
+  revalidatePath(`/admin/team/staff/${memberId}/edit`);
+  revalidatePath("/team");
+  revalidatePath(`/team/staff/${slug}`);
+}
+
+function refreshClubMediaPaths(officialSlug?: string) {
+  revalidatePath("/club");
+  revalidatePath("/club/leadership");
+  revalidatePath("/honours");
+  revalidatePath("/admin/club");
+  revalidatePath("/admin/club/leadership");
+  revalidatePath("/admin/club/history");
+  revalidatePath("/admin/honours");
+  if (officialSlug) revalidatePath(`/club/leadership/${officialSlug}`);
+}
 
 async function cleanupModuleUpload({
   supabase,
@@ -67,17 +77,8 @@ async function cleanupModuleUpload({
     }
 
     if (media) {
-      if (
-        media.storage_path !== storagePath ||
-        media.uploaded_by !== userId ||
-        media.usage_scope !== scope ||
-        media.published
-      ) {
+      if (!canCleanupOwnedDraftMedia(media, { storagePath, userId, scope })) {
         return { success: false, message: "The upload is no longer an owned, unpublished module asset; it was retained." };
-      }
-
-      if (scope === "player_photo") {
-        return { success: false, message: "The private player-photo asset was retained; automatic cleanup is not available in the current schema." };
       }
 
       const { data: deletedMedia, error: deleteError } = await supabase
@@ -119,7 +120,7 @@ export async function uploadModuleMediaAction(
   formData: FormData
 ): Promise<SharedMediaUploadState> {
   const moduleName = formData.get("module");
-  if (typeof moduleName !== "string" || !moduleRoles[moduleName]) {
+  if (!isUploadModule(moduleName)) {
     return { status: "error", message: "This upload module is not supported." };
   }
   const articleIdValue = formData.get("articleId");
@@ -129,37 +130,69 @@ export async function uploadModuleMediaAction(
   }
   const playerIdValue = formData.get("playerId");
   const playerId = typeof playerIdValue === "string" && playerIdValue ? playerIdValue : null;
-  if ((moduleName === "team" && (!playerId || !isUuid(playerId))) || (moduleName !== "team" && playerId)) {
-    return { status: "error", message: "A valid player must be selected for this photograph." };
+  const teamStaffIdValue = formData.get("teamStaffId");
+  const teamStaffId = typeof teamStaffIdValue === "string" && teamStaffIdValue ? teamStaffIdValue : null;
+  const clubOfficialIdValue = formData.get("clubOfficialId");
+  const clubOfficialId = typeof clubOfficialIdValue === "string" && clubOfficialIdValue ? clubOfficialIdValue : null;
+  const clubMilestoneIdValue = formData.get("clubMilestoneId");
+  const clubMilestoneId = typeof clubMilestoneIdValue === "string" && clubMilestoneIdValue ? clubMilestoneIdValue : null;
+  const trophyIdValue = formData.get("trophyId");
+  const trophyId = typeof trophyIdValue === "string" && trophyIdValue ? trophyIdValue : null;
+  if (
+    (moduleName === "team" && (
+      Number(Boolean(playerId)) + Number(Boolean(teamStaffId)) !== 1
+      || (playerId !== null && !isUuid(playerId))
+      || (teamStaffId !== null && !isUuid(teamStaffId))
+    ))
+    || (moduleName !== "team" && (playerId || teamStaffId))
+    || (moduleName === "club" && (
+      Number(Boolean(clubOfficialId)) + Number(Boolean(clubMilestoneId)) !== 1
+      || (clubOfficialId !== null && !isUuid(clubOfficialId))
+      || (clubMilestoneId !== null && !isUuid(clubMilestoneId))
+      || Boolean(trophyId)
+    ))
+    || (moduleName === "honours" && (
+      !trophyId || !isUuid(trophyId) || Boolean(clubOfficialId) || Boolean(clubMilestoneId)
+    ))
+    || (!["club", "honours"].includes(moduleName) && (clubOfficialId || clubMilestoneId || trophyId))
+  ) {
+    return { status: "error", message: "Select one valid content profile for this photograph." };
   }
 
-  await requireStaffRole(moduleRoles[moduleName], "/admin");
+  await requireStaffRole(uploadModuleRoles[moduleName], "/admin");
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { status: "error", message: "Choose an image before uploading." };
   }
-  if (file.size > 10 * 1024 * 1024) {
+  if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
     return { status: "error", message: "The image must be 10 MB or smaller." };
   }
 
-  const extension = allowedTypes.get(file.type);
+  const extension = getImageExtension(file.type);
   if (!extension) return { status: "error", message: "Choose a JPEG, PNG, or WebP image." };
   const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  if (!hasExpectedSignature(file.type, signature)) {
+  if (!hasExpectedImageSignature(file.type, signature)) {
     return { status: "error", message: "The selected file does not match its image format." };
   }
 
   const supabase = await createClient();
+  const mediaScope = getModuleMediaScope(moduleName, {
+    teamStaff: Boolean(teamStaffId),
+    clubOfficial: Boolean(clubOfficialId)
+  });
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) {
     return { status: "error", message: "Your staff session could not be verified. Sign in again and retry." };
   }
 
   let previousPlayerPhotoId: string | null = null;
+  let playerSlug: string | null = null;
+  let previousTeamStaffPhotoId: string | null = null;
+  let teamStaffSlug: string | null = null;
   if (moduleName === "team" && playerId) {
     const { data: player, error: playerError } = await supabase
       .from("players")
-      .select("id,photo_media_id")
+      .select("id,photo_media_id,slug")
       .eq("id", playerId)
       .is("archived_at", null)
       .maybeSingle();
@@ -169,6 +202,48 @@ export async function uploadModuleMediaAction(
     }
     if (!player) return { status: "error", message: "The player was not found or is archived." };
     previousPlayerPhotoId = player.photo_media_id;
+    playerSlug = player.slug;
+  }
+  if (moduleName === "team" && teamStaffId) {
+    const { data: member, error: memberError } = await supabase
+      .from("team_staff")
+      .select("id,photo_media_id,slug")
+      .eq("id", teamStaffId)
+      .maybeSingle();
+    if (memberError) {
+      console.error("Could not verify the staff profile before uploading a portrait.", memberError);
+      return { status: "error", message: `The staff profile could not be verified: ${memberError.message}` };
+    }
+    if (!member) return { status: "error", message: "The staff profile was not found." };
+    previousTeamStaffPhotoId = member.photo_media_id;
+    teamStaffSlug = member.slug;
+  }
+  if (moduleName === "club" && clubOfficialId) {
+    const { data, error } = await supabase
+      .from("club_officials")
+      .select("id")
+      .eq("id", clubOfficialId)
+      .maybeSingle();
+    if (error) return { status: "error", message: `The club official could not be verified: ${error.message}` };
+    if (!data) return { status: "error", message: "The club official was not found." };
+  }
+  if (moduleName === "club" && clubMilestoneId) {
+    const { data, error } = await supabase
+      .from("club_history_milestones")
+      .select("id")
+      .eq("id", clubMilestoneId)
+      .maybeSingle();
+    if (error) return { status: "error", message: `The club milestone could not be verified: ${error.message}` };
+    if (!data) return { status: "error", message: "The club milestone was not found." };
+  }
+  if (moduleName === "honours" && trophyId) {
+    const { data, error } = await supabase
+      .from("trophies")
+      .select("id")
+      .eq("id", trophyId)
+      .maybeSingle();
+    if (error) return { status: "error", message: `The achievement could not be verified: ${error.message}` };
+    if (!data) return { status: "error", message: "The achievement was not found." };
   }
 
   const mediaId = randomUUID();
@@ -185,11 +260,17 @@ export async function uploadModuleMediaAction(
       title: file.name,
       media_type: "image",
       category: moduleName === "news" ? "General Club Photography" : moduleName === "team" ? "First Team" : null,
-      asset_url: `/api/media/${mediaId}`,
+      asset_url: mediaScope === "news_content"
+        ? `/api/news-media/${mediaId}`
+        : ["player_photo", "team_staff_photo"].includes(mediaScope)
+          ? `/api/team-media/${mediaId}`
+          : ["club_content", "club_official_photo", "club_history_photo", "honour_photo"].includes(mediaScope)
+            ? `/api/club-media/${mediaId}`
+            : `/api/media/${mediaId}`,
       storage_path: uploaded.path,
       uploaded_by: authData.user.id,
       published: false,
-      usage_scope: moduleName === "team" ? "player_photo" : "library"
+      usage_scope: mediaScope
     });
 
   if (insertError) {
@@ -199,7 +280,7 @@ export async function uploadModuleMediaAction(
       mediaId,
       storagePath: uploaded.path,
       userId: authData.user.id,
-      scope: moduleName === "team" ? "player_photo" : "library"
+      scope: mediaScope
     });
     return {
       status: "error",
@@ -216,7 +297,7 @@ export async function uploadModuleMediaAction(
       mediaId,
       storagePath: uploaded.path,
       userId: authData.user.id,
-      scope: moduleName === "team" ? "player_photo" : "library"
+      scope: mediaScope
     });
     console.error("Could not create an admin preview for uploaded media.", signedError);
     return {
@@ -232,6 +313,9 @@ export async function uploadModuleMediaAction(
       .update({
         photo_media_id: mediaId,
         photo_url: playerPhotoUrl,
+        photo_position_x: null,
+        photo_position_y: null,
+        photo_zoom: null,
         updated_at: new Date().toISOString()
       })
       .eq("id", playerId)
@@ -246,15 +330,15 @@ export async function uploadModuleMediaAction(
         .eq("id", playerId)
         .maybeSingle();
       if (!verifyError && verifiedPlayer?.photo_media_id === mediaId) {
+        if (playerSlug) refreshPlayerPhotoPaths(playerId, playerSlug);
         return {
           status: "success",
-          message: `Player photograph was associated despite an interrupted response.${previousPlayerPhotoId ? " The previous private photo was retained." : ""}`,
+          message: `Player photograph uploaded successfully and associated with the profile. If it is a draft, publish the profile to make it public.${previousPlayerPhotoId ? " The previous private photo was retained." : ""}`,
           mediaId,
           assetUrl: playerPhotoUrl,
           previewUrl: signed.signedUrl
         };
       }
-
       const cleanup = await cleanupModuleUpload({
         supabase,
         mediaId,
@@ -276,11 +360,186 @@ export async function uploadModuleMediaAction(
       };
     }
 
+    if (playerSlug) refreshPlayerPhotoPaths(playerId, playerSlug);
     return {
       status: "success",
-      message: `Player photograph uploaded and associated.${previousPlayerPhotoId ? " The previous private photo was retained." : ""}`,
+      message: `Player photograph uploaded successfully and associated with the profile. If it is a draft, publish the profile to make it public.${previousPlayerPhotoId ? " The previous private photo was retained." : ""}`,
       mediaId,
       assetUrl: playerPhotoUrl,
+      previewUrl: signed.signedUrl
+    };
+  }
+
+  if (moduleName === "team" && teamStaffId) {
+    const staffPhotoUrl = `/api/team-media/${mediaId}`;
+    const { data: associatedMember, error: associationError } = await supabase
+      .from("team_staff")
+      .update({
+        photo_media_id: mediaId,
+        photo_url: staffPhotoUrl,
+        photo_position_x: null,
+        photo_position_y: null,
+        photo_zoom: null,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", teamStaffId)
+      .select("id")
+      .maybeSingle();
+
+    if (associationError || !associatedMember) {
+      const { data: verifiedMember, error: verifyError } = await supabase
+        .from("team_staff")
+        .select("photo_media_id")
+        .eq("id", teamStaffId)
+        .maybeSingle();
+      if (!verifyError && verifiedMember?.photo_media_id === mediaId) {
+        if (teamStaffSlug) refreshStaffPhotoPaths(teamStaffId, teamStaffSlug);
+        return {
+          status: "success",
+          message: `Staff portrait uploaded successfully and associated with the profile. If it is a draft, publish the profile to make it public.${previousTeamStaffPhotoId ? " The previous private portrait was retained." : ""}`,
+          mediaId,
+          assetUrl: staffPhotoUrl,
+          previewUrl: signed.signedUrl
+        };
+      }
+
+      const cleanup = await cleanupModuleUpload({
+        supabase,
+        mediaId,
+        storagePath: uploaded.path,
+        userId: authData.user.id,
+        scope: "team_staff_photo"
+      });
+      if (verifyError) {
+        console.error("Could not verify the staff portrait association.", verifyError);
+        return {
+          status: "error",
+          message: `The portrait association could not be verified. The uploaded media was retained.${cleanup.success ? "" : ` Cleanup: ${cleanup.message}`}`
+        };
+      }
+      console.error("Could not associate the uploaded portrait with its staff profile.", associationError);
+      return {
+        status: "error",
+        message: `The portrait could not be associated with the staff profile.${cleanup.success ? "" : ` Cleanup also failed: ${cleanup.message}`}`
+      };
+    }
+
+    if (teamStaffSlug) refreshStaffPhotoPaths(teamStaffId, teamStaffSlug);
+    return {
+      status: "success",
+      message: `Staff portrait uploaded successfully and associated with the profile. If it is a draft, publish the profile to make it public.${previousTeamStaffPhotoId ? " The previous private portrait was retained." : ""}`,
+      mediaId,
+      assetUrl: staffPhotoUrl,
+      previewUrl: signed.signedUrl
+    };
+  }
+
+  if (
+    (moduleName === "club" && (clubOfficialId || clubMilestoneId))
+    || (moduleName === "honours" && trophyId)
+  ) {
+    const assetUrl = `/api/club-media/${mediaId}`;
+    let associationError: { message: string } | null = null;
+    let officialSlug: string | null = null;
+
+    if (clubOfficialId) {
+      const { data: official, error } = await supabase
+        .from("club_officials")
+        .update({ portrait_media_id: mediaId, updated_at: new Date().toISOString() })
+        .eq("id", clubOfficialId)
+        .select("id,slug")
+        .maybeSingle();
+      if (error || !official) {
+        const { data: verified, error: verifyError } = await supabase
+          .from("club_officials")
+          .select("portrait_media_id,slug")
+          .eq("id", clubOfficialId)
+          .maybeSingle();
+        if (!verifyError && verified?.portrait_media_id === mediaId) {
+          officialSlug = verified.slug;
+        } else {
+          associationError = error ?? new Error("The portrait was not associated with the official.");
+          if (verifyError) associationError = verifyError;
+        }
+      } else {
+        officialSlug = official.slug;
+      }
+    } else if (clubMilestoneId) {
+      const { data: latestPhoto, error: orderError } = await supabase
+        .from("club_history_media")
+        .select("display_order")
+        .eq("milestone_id", clubMilestoneId)
+        .order("display_order", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (orderError) {
+        associationError = orderError;
+      } else {
+        const { data: photo, error } = await supabase
+          .from("club_history_media")
+          .insert({
+            milestone_id: clubMilestoneId,
+            media_id: mediaId,
+            caption: "",
+            alt_text: (file.name || "Club historical photograph").slice(0, 300),
+            display_order: (latestPhoto?.display_order ?? -1) + 1
+          })
+          .select("id")
+          .maybeSingle();
+        if (error || !photo) {
+          const { data: verified, error: verifyError } = await supabase
+            .from("club_history_media")
+            .select("id")
+            .eq("milestone_id", clubMilestoneId)
+            .eq("media_id", mediaId)
+            .maybeSingle();
+          if (!verifyError && verified) {
+            associationError = null;
+          } else {
+            associationError = error ?? verifyError ?? new Error("The photograph was not associated with the milestone.");
+          }
+        }
+      }
+    } else if (trophyId) {
+      const { data: trophy, error } = await supabase
+        .from("trophies")
+        .update({ photo_media_id: mediaId })
+        .eq("id", trophyId)
+        .select("id")
+        .maybeSingle();
+      if (error || !trophy) {
+        const { data: verified, error: verifyError } = await supabase
+          .from("trophies")
+          .select("photo_media_id")
+          .eq("id", trophyId)
+          .maybeSingle();
+        if (verifyError || verified?.photo_media_id !== mediaId) {
+          associationError = error ?? verifyError ?? new Error("The image was not associated with the achievement.");
+        }
+      }
+    }
+
+    if (associationError) {
+      console.error("Could not associate uploaded club content media.", associationError);
+      const cleanup = await cleanupModuleUpload({
+        supabase,
+        mediaId,
+        storagePath: uploaded.path,
+        userId: authData.user.id,
+        scope: mediaScope
+      });
+      return {
+        status: "error",
+        message: `The image could not be associated with the club content: ${associationError.message}${cleanup.success ? "" : ` Cleanup also failed: ${cleanup.message}`}`
+      };
+    }
+
+    refreshClubMediaPaths(officialSlug ?? undefined);
+    return {
+      status: "success",
+      message: "Club image uploaded and associated with the selected profile.",
+      mediaId,
+      assetUrl,
       previewUrl: signed.signedUrl
     };
   }
@@ -288,7 +547,7 @@ export async function uploadModuleMediaAction(
   if (moduleName === "news" && articleId) {
     const { data: article, error: articleError } = await supabase
       .from("news")
-      .select("body")
+      .select("id")
       .eq("id", articleId)
       .maybeSingle();
     if (articleError || !article) {
@@ -297,13 +556,13 @@ export async function uploadModuleMediaAction(
         mediaId,
         storagePath: uploaded.path,
         userId: authData.user.id,
-        scope: "library"
+        scope: "news_content"
       });
       return {
         status: "error",
         message: articleError
-          ? `The image uploaded but the article could not be associated: ${articleError.message}${cleanup.success ? "" : ` Cleanup also failed: ${cleanup.message}`}`
-          : `The image uploaded but the article could not be found for association.${cleanup.success ? "" : ` Cleanup also failed: ${cleanup.message}`}`
+          ? `The image uploaded but the article could not be verified: ${articleError.message}${cleanup.success ? "" : ` Cleanup also failed: ${cleanup.message}`}`
+          : `The image uploaded but the article could not be found.${cleanup.success ? "" : ` Cleanup also failed: ${cleanup.message}`}`
       };
     }
 
@@ -320,7 +579,7 @@ export async function uploadModuleMediaAction(
         mediaId,
         storagePath: uploaded.path,
         userId: authData.user.id,
-        scope: "library"
+        scope: "news_content"
       });
       return {
         status: "error",
@@ -328,72 +587,26 @@ export async function uploadModuleMediaAction(
       };
     }
 
-    const blocks = parseNewsContent(article.body);
-    const updatedBody = serializeNewsContent([
-      ...blocks,
-      {
-        type: "image",
-        mediaId,
-        assetUrl: `/api/news-media/${mediaId}`,
-        caption: "",
-        alt: file.name
-      }
-    ]);
-    const { data: associatedArticle, error: associationError } = await supabase
-      .from("news")
-      .update({ body: updatedBody, updated_at: new Date().toISOString() })
-      .eq("id", articleId)
-      .eq("body", article.body)
-      .select("id")
-      .maybeSingle();
-    if (associationError || !associatedArticle) {
-      console.error(
-        "Could not associate uploaded image with the news article.",
-        associationError ?? "The article changed before the image was associated."
-      );
-      const { data: verifiedArticle, error: verifyError } = await supabase
-        .from("news")
-        .select("body")
-        .eq("id", articleId)
-        .maybeSingle();
-      if (!verifyError && verifiedArticle && parseNewsContent(verifiedArticle.body).some(
-        block => block.type === "image" && block.mediaId === mediaId
-      )) {
-        return {
-          status: "success",
-          message: "The image was associated despite an interrupted response.",
-          mediaId,
-          assetUrl: `/api/admin/news-media/${mediaId}`,
-          previewUrl: signed.signedUrl
-        };
-      }
-      if (verifyError) {
-        console.error("Could not verify the image association with the news article.", verifyError);
-        return {
-          status: "error",
-          message: `The image association could not be verified. The upload was retained; check the article before retrying.`
-        };
-      }
-      const cleanup = await cleanupModuleUpload({
-        supabase,
-        mediaId,
-        storagePath: uploaded.path,
-        userId: authData.user.id,
-        scope: "library"
-      });
-      const failureMessage = associationError?.message ?? "The article changed before the image could be associated.";
-      return {
-        status: "error",
-        message: `The image could not be associated with the article: ${failureMessage}${cleanup.success ? "" : ` Cleanup also failed: ${cleanup.message}`}`
-      };
-    }
+    return {
+      status: "success",
+      message: "Image uploaded and authorized for this article. Save the article to keep its placement in the content.",
+      mediaId,
+      assetUrl: `/api/news-media/${mediaId}`,
+      previewUrl: signed.signedUrl
+    };
   }
+
+  const assetUrl = moduleName === "news"
+    ? `/api/news-media/${mediaId}`
+    : `/api/admin/news-media/${mediaId}`;
 
   return {
     status: "success",
-    message: "Image uploaded. It was not added to the public Media Library.",
+    message: moduleName === "news"
+      ? "Image uploaded. Save the article to attach it to News content."
+      : "Image uploaded. It was not added to the public Media Library.",
     mediaId,
-    assetUrl: `/api/admin/news-media/${mediaId}`,
+    assetUrl,
     previewUrl: signed.signedUrl
   };
 }

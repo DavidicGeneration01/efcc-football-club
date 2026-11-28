@@ -43,6 +43,14 @@ export function parseNewsContent(body: string): NewsContentBlock[] {
   return body ? [{ type: "text", text: body }] : [];
 }
 
+export function getNewsImageIds(body: string) {
+  return [...new Set(
+    parseNewsContent(body)
+      .filter((block): block is NewsImageBlock => block.type === "image")
+      .map(block => block.mediaId)
+  )];
+}
+
 export function getNewsFeaturedImage(body: string, preferredMediaId?: string | null) {
   const imageBlocks = parseNewsContent(body).filter((block): block is NewsImageBlock => block.type === "image");
   const featuredBlock = imageBlocks.find(block => block.mediaId === preferredMediaId) ?? imageBlocks[0];

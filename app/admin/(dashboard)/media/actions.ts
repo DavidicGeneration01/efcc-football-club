@@ -250,6 +250,50 @@ export async function uploadMediaAction(
 
 const mediaIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+export async function saveMediaDetailsAction(formData: FormData) {
+  await requireStaffRole(mediaStaffRoles, "/admin");
+
+  const mediaId = formData.get("mediaId");
+  const titleValue = formData.get("title");
+  const descriptionValue = formData.get("description");
+  const categoryValue = formData.get("category");
+  const title = typeof titleValue === "string" ? titleValue.trim() : "";
+  const description = typeof descriptionValue === "string" ? descriptionValue.trim() : "";
+  const category = typeof categoryValue === "string" ? categoryValue : "";
+
+  if (
+    typeof mediaId !== "string" ||
+    !mediaIdPattern.test(mediaId) ||
+    !title ||
+    title.length > 160 ||
+    description.length > 2000 ||
+    !isMediaCategory(category)
+  ) {
+    redirect("/admin/media?notice=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: updated, error } = await supabase
+    .from("media_items")
+    .update({ title, description: description || null, category })
+    .eq("id", mediaId)
+    .eq("media_type", "image")
+    .eq("usage_scope", "library")
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.error("Could not update Media Library details.", error);
+    redirect("/admin/media?notice=edit-error");
+  }
+  if (!updated) redirect("/admin/media?notice=not-found");
+
+  revalidatePath("/admin/media");
+  revalidatePath("/gallery");
+  revalidatePath("/media");
+  redirect("/admin/media?notice=edited");
+}
+
 export async function changeMediaPublicationAction(formData: FormData) {
   await requireStaffRole(mediaStaffRoles, "/admin");
 
@@ -264,15 +308,9 @@ export async function changeMediaPublicationAction(formData: FormData) {
   }
 
   const supabase = await createClient();
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError || !authData.user) {
-    if (authError) console.error("Could not verify the media status updater.", authError);
-    redirect("/admin/media?notice=auth-error");
-  }
-
   const { data: media, error: readError } = await supabase
     .from("media_items")
-    .select("id,published,uploaded_by")
+    .select("id,published")
     .eq("id", mediaId)
     .eq("media_type", "image")
     .eq("usage_scope", "library")
@@ -283,9 +321,6 @@ export async function changeMediaPublicationAction(formData: FormData) {
     redirect("/admin/media?notice=update-error");
   }
   if (!media) redirect("/admin/media?notice=not-found");
-  if (media.uploaded_by !== authData.user.id) {
-    redirect("/admin/media?notice=not-owner");
-  }
 
   const published = publishedValue === "true";
   if (media.published === published) redirect("/admin/media?notice=unchanged");
@@ -296,7 +331,6 @@ export async function changeMediaPublicationAction(formData: FormData) {
     .eq("id", mediaId)
     .eq("media_type", "image")
     .eq("usage_scope", "library")
-    .eq("uploaded_by", authData.user.id)
     .select("id")
     .maybeSingle();
 
@@ -310,4 +344,76 @@ export async function changeMediaPublicationAction(formData: FormData) {
   revalidatePath("/gallery");
   revalidatePath("/media");
   redirect(`/admin/media?notice=${published ? "published" : "unpublished"}`);
+}
+
+export async function deleteMediaAction(formData: FormData) {
+  await requireStaffRole(mediaStaffRoles, "/admin");
+
+  const mediaId = formData.get("mediaId");
+  if (typeof mediaId !== "string" || !mediaIdPattern.test(mediaId)) {
+    redirect("/admin/media?notice=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: media, error: readError } = await supabase
+    .from("media_items")
+    .select("id,storage_path,published")
+    .eq("id", mediaId)
+    .eq("media_type", "image")
+    .eq("usage_scope", "library")
+    .maybeSingle();
+
+  if (readError) {
+    console.error("Could not verify Media Library item before deletion.", readError);
+    redirect("/admin/media?notice=delete-error#uploaded-media-heading");
+  }
+  if (!media) redirect("/admin/media?notice=not-found#uploaded-media-heading");
+  if (media.published) redirect("/admin/media?notice=unpublish-first#uploaded-media-heading");
+  if (!media.storage_path) {
+    console.error("Media Library item has no Storage path and cannot be deleted.", { mediaId });
+    redirect("/admin/media?notice=delete-error#uploaded-media-heading");
+  }
+
+  const { error: storageError } = await supabase.storage
+    .from(bucket)
+    .remove([media.storage_path]);
+  if (storageError) {
+    console.error("Could not remove the private Media Library object.", {
+      mediaId,
+      storagePath: media.storage_path,
+      storageError
+    });
+    redirect("/admin/media?notice=delete-blocked#uploaded-media-heading");
+  }
+
+  const { data: deleted, error: deleteError } = await supabase
+    .from("media_items")
+    .delete()
+    .eq("id", mediaId)
+    .eq("media_type", "image")
+    .eq("usage_scope", "library")
+    .eq("published", false)
+    .select("id")
+    .maybeSingle();
+
+  if (deleteError) {
+    console.error("The Storage object was removed, but its media record could not be deleted.", {
+      mediaId,
+      storagePath: media.storage_path,
+      deleteError
+    });
+    redirect("/admin/media?notice=delete-error#uploaded-media-heading");
+  }
+  if (!deleted) {
+    console.error("The Storage object was removed, but the Media Library record was not deleted.", {
+      mediaId,
+      storagePath: media.storage_path
+    });
+    redirect("/admin/media?notice=delete-error#uploaded-media-heading");
+  }
+
+  revalidatePath("/admin/media");
+  revalidatePath("/gallery");
+  revalidatePath("/media");
+  redirect("/admin/media?notice=deleted");
 }

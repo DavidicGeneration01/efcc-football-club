@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
+import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -12,7 +13,7 @@ const manrope = Manrope({
 export const metadata: Metadata = {
   title: "EFCC Football Club | Abuja, Nigeria",
   description: "The official website of EFCC Football Club, Garki Area 3, Abuja, Nigeria.",
-  metadataBase: new URL("https://example.com")
+  metadataBase: getSiteUrl()
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

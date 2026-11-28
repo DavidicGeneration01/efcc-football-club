@@ -1,13 +1,20 @@
 import Image from "next/image";
 import Link from "next/link";
-import { archivePlayerAction, restorePlayerAction } from "@/app/admin/(dashboard)/team/actions";
+import { archivePlayerAction, deletePlayerAction, restorePlayerAction } from "@/app/admin/(dashboard)/team/actions";
 import { newsStaffRoles, requireStaffRole } from "@/lib/auth/require-staff-role";
 import { getAdminPlayerPhotoUrls, getAdminPlayers, PLAYER_PAGE_SIZE, type PlayerListFilter } from "@/lib/team/queries";
+import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
+import { getTeamPhotoPosition, getTeamPhotoStyle } from "@/lib/team/photo-position";
 
-const filters = ["all", "current", "former", "needs_review", "draft", "published", "archived"] as const satisfies readonly PlayerListFilter[];
+const filters = ["all", "squad_first_team", "squad_academy", "squad_u18", "squad_on_loan", "squad_unassigned", "current", "former", "needs_review", "draft", "published", "archived"] as const satisfies readonly PlayerListFilter[];
 const filterSet: ReadonlySet<string> = new Set(filters);
 const filterLabels: Record<PlayerListFilter, string> = {
   all: "All players",
+  squad_first_team: "First Team",
+  squad_academy: "Academy",
+  squad_u18: "U18",
+  squad_on_loan: "On Loan",
+  squad_unassigned: "Unassigned",
   current: "Current First Team",
   former: "Former players",
   needs_review: "Needs review",
@@ -19,11 +26,14 @@ function isPlayerListFilter(value: string | undefined): value is PlayerListFilte
   return value !== undefined && filterSet.has(value);
 }
 const notices: Record<string, { tone: "success" | "error"; message: string }> = {
+  published: { tone: "success", message: "Player profile published successfully. It is now available on the public team page." },
   archived: { tone: "success", message: "Player archived. The profile and photograph have been retained." },
+  deleted: { tone: "success", message: "Player profile permanently deleted. Its private media asset was retained." },
   restored: { tone: "success", message: "Player restored." },
   invalid: { tone: "error", message: "The player action was invalid." },
   "archive-error": { tone: "error", message: "The player could not be archived. Check access and try again." },
   "restore-error": { tone: "error", message: "The player could not be restored. Check access and try again." },
+  "delete-error": { tone: "error", message: "The player could not be deleted. Check access and try again." },
   "not-found": { tone: "error", message: "The player was not found or could not be updated." }
 };
 
@@ -57,9 +67,14 @@ export default async function AdminTeamPage({
             Manage player profiles, squad classification and publication. Current and former players remain separately visible on the public site.
           </p>
         </div>
-        <Link href="/admin/team/new" className="bg-[#da291c] px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-white hover:bg-[#b51f17]">
-          Add player
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/team/staff" className="border border-neutral-300 bg-white px-5 py-3 text-xs font-bold uppercase tracking-[.12em] hover:border-[#da291c]">
+            Manage staff
+          </Link>
+          <Link href="/admin/team/new" className="bg-[#da291c] px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-white hover:bg-[#b51f17]">
+            Add player
+          </Link>
+        </div>
       </div>
 
       {notice ? (
@@ -68,6 +83,9 @@ export default async function AdminTeamPage({
           role={notice.tone === "success" ? "status" : "alert"}
         >
           {notice.message}
+          {params.notice === "published" ? (
+            <> <Link href="/team" className="font-bold underline">View public First Team profiles</Link></>
+          ) : null}
         </p>
       ) : null}
 
@@ -106,7 +124,15 @@ export default async function AdminTeamPage({
               <div className="flex min-w-0 items-center gap-4">
                 <div className="relative size-16 shrink-0 overflow-hidden bg-neutral-100">
                   {player.photo_media_id && photoUrls.has(player.photo_media_id) ? (
-                    <Image src={photoUrls.get(player.photo_media_id)!} alt={`${player.full_name} portrait`} fill unoptimized sizes="64px" className="object-cover" />
+                    <Image
+                      src={photoUrls.get(player.photo_media_id)!}
+                      alt={`${player.full_name} portrait`}
+                      fill
+                      unoptimized
+                      sizes="64px"
+                      className="object-contain"
+                      style={getTeamPhotoStyle(getTeamPhotoPosition(player))}
+                    />
                   ) : (
                     <span className="flex h-full items-center justify-center text-[10px] font-bold uppercase text-neutral-400">No photo</span>
                   )}
@@ -115,6 +141,7 @@ export default async function AdminTeamPage({
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="break-words text-lg font-bold">{player.full_name}</h2>
                     {[
+                      player.squad_group?.replace("_", " ") ?? "Unassigned",
                       player.roster_status.replace("_", " "),
                       player.publication_status,
                       ...(player.archived_at ? ["archived"] : [])
@@ -155,9 +182,26 @@ export default async function AdminTeamPage({
                     </button>
                   </form>
                 )}
+                <form action={deletePlayerAction}>
+                  <input type="hidden" name="id" value={player.id} />
+                  <ConfirmDeleteButton
+                    label="Delete"
+                    confirmation={`Permanently delete ${player.full_name}? The profile cannot be restored.`}
+                  />
+                </form>
               </div>
             </article>
           ))}
+        </div>
+      ) : total > 0 ? (
+        <div className="mt-5 border border-dashed border-neutral-300 bg-white p-8 text-sm leading-6 text-neutral-600">
+          There are {total} matching players, but none on page {page}.{" "}
+          <Link
+            href={{ pathname: "/admin/team", query: { page: totalPages, ...(search ? { q: search } : {}), ...(filter !== "all" ? { filter } : {}) } }}
+            className="font-bold text-[#b51f17] underline"
+          >
+            Go to the last results page.
+          </Link>
         </div>
       ) : (
         <div className="mt-5 border border-dashed border-neutral-300 bg-white p-8 text-sm leading-6 text-neutral-600">

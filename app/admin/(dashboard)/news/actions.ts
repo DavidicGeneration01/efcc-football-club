@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { newsStaffRoles, requireStaffRole } from "@/lib/auth/require-staff-role";
 import { createClient } from "@/lib/supabase/server";
-import { getNewsFeaturedImage, parseNewsContent } from "@/lib/news/content";
+import { getNewsFeaturedImage, getNewsImageIds } from "@/lib/news/content";
 import { isUuid, parseNewsArticleInput, parseNewsCategoryInput } from "@/lib/news/validation";
 
 export type NewsSaveState = {
@@ -35,11 +35,7 @@ async function syncNewsMediaAttachments({
   body: string;
   userId: string;
 }) {
-  const mediaIds = [...new Set(
-    parseNewsContent(body)
-      .filter(block => block.type === "image")
-      .map(block => block.mediaId)
-  )];
+  const mediaIds = getNewsImageIds(body);
   if (mediaIds.some(mediaId => !isUuid(mediaId))) {
     return "One or more News image identifiers are invalid.";
   }
@@ -61,10 +57,10 @@ async function syncNewsMediaAttachments({
     if (
       !media ||
       media.media_type !== "image" ||
-      media.usage_scope !== "library" ||
+      !["library", "news_content"].includes(media.usage_scope) ||
       typeof media.storage_path !== "string"
     ) {
-      return "One or more News images are unavailable or are not library images.";
+      return "One or more News images are unavailable or are not eligible for News content.";
     }
     if (media.published) continue;
     if (media.uploaded_by !== userId || media.storage_path.split("/")[0] !== "news") {
@@ -81,6 +77,35 @@ async function syncNewsMediaAttachments({
   if (attachmentError) {
     console.error("Could not authorize News image attachments.", attachmentError);
     return `News image attachments could not be saved: ${attachmentError.message}`;
+  }
+  return null;
+}
+
+async function removeStaleNewsMediaAttachments({
+  supabase,
+  newsId,
+  body
+}: {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  newsId: string;
+  body: string;
+}) {
+  const mediaIds = getNewsImageIds(body);
+  if (mediaIds.some(mediaId => !isUuid(mediaId))) {
+    return "One or more News image identifiers are invalid.";
+  }
+
+  let query = supabase
+    .from("news_media_attachments")
+    .delete()
+    .eq("news_id", newsId);
+  if (mediaIds.length > 0) {
+    query = query.not("media_id", "in", `(${mediaIds.map(id => `"${id}"`).join(",")})`);
+  }
+  const { error } = await query;
+  if (error) {
+    console.error("Could not remove stale News media attachments.", error);
+    return `Article saved, but stale media links could not be removed: ${error.message}`;
   }
   return null;
 }
@@ -240,6 +265,12 @@ export async function createAndPublishNewsAction(
   if (!publishResult.data) {
     return { status: "error", message: "Article draft was saved but could not be published. Check your access and try again." };
   }
+  const staleAttachmentError = await removeStaleNewsMediaAttachments({
+    supabase,
+    newsId: publishResult.data.id,
+    body: input.body
+  });
+  if (staleAttachmentError) return { status: "error", message: staleAttachmentError };
 
   refreshNewsPaths([publishResult.data.slug]);
   redirect(`/admin/news/${publishResult.data.id}/edit?notice=published`);
@@ -286,7 +317,7 @@ export async function saveNewsDraftAction(
       excerpt: input.excerpt,
       body: input.body,
       category_id: input.categoryId,
-      featured_image: getSubmittedFeaturedImage(input.body, formData) ?? existing.featured_image,
+      featured_image: getSubmittedFeaturedImage(input.body, formData),
       seo_title: input.seoTitle,
       seo_description: input.seoDescription,
       status: "draft",
@@ -303,6 +334,12 @@ export async function saveNewsDraftAction(
     return { status: "error", message: `Draft could not be saved: ${result.error.message}` };
   }
   if (!result.data) return { status: "error", message: "The draft was not saved. Check your access and try again." };
+  const staleAttachmentError = await removeStaleNewsMediaAttachments({
+    supabase,
+    newsId: result.data.id,
+    body: input.body
+  });
+  if (staleAttachmentError) return { status: "error", message: staleAttachmentError };
 
   refreshNewsPaths([existing.slug, result.data.slug]);
   redirect(`/admin/news/${input.id}/edit?notice=draft-saved`);
@@ -349,7 +386,7 @@ export async function publishNewsArticleAction(
       excerpt: input.excerpt,
       body: input.body,
       category_id: input.categoryId,
-      featured_image: getSubmittedFeaturedImage(input.body, formData) ?? existing.featured_image,
+      featured_image: getSubmittedFeaturedImage(input.body, formData),
       seo_title: input.seoTitle,
       seo_description: input.seoDescription,
       status: "published",
@@ -366,6 +403,12 @@ export async function publishNewsArticleAction(
     return { status: "error", message: `Article could not be published: ${result.error.message}` };
   }
   if (!result.data) return { status: "error", message: "The article was not published. Check your access and try again." };
+  const staleAttachmentError = await removeStaleNewsMediaAttachments({
+    supabase,
+    newsId: result.data.id,
+    body: input.body
+  });
+  if (staleAttachmentError) return { status: "error", message: staleAttachmentError };
 
   refreshNewsPaths([existing.slug, result.data.slug]);
   redirect(`/admin/news/${input.id}/edit?notice=published`);
@@ -440,6 +483,15 @@ export async function publishNewsArticleByIdAction(formData: FormData) {
     .maybeSingle();
   if (error) redirect(`/admin/news?notice=publish-error&detail=${encodeURIComponent(error.message)}`);
   if (!data) redirect("/admin/news?notice=not-found");
+
+  const staleAttachmentError = await removeStaleNewsMediaAttachments({
+    supabase,
+    newsId: id,
+    body: article.body
+  });
+  if (staleAttachmentError) {
+    redirect(`/admin/news?notice=publish-error&detail=${encodeURIComponent(staleAttachmentError)}`);
+  }
 
   refreshNewsPaths([article.slug]);
   redirect("/admin/news?notice=published");

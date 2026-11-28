@@ -13,36 +13,58 @@ export async function GET(
   const supabase = await createClient();
   const { data: player, error: playerError } = await supabase
     .from("players")
-    .select("id,is_active,roster_status")
+    .select("id,is_active,roster_status,squad_group")
     .eq("photo_media_id", id)
     .eq("publication_status", "published")
+    .not("published_at", "is", null)
+    .lte("published_at", new Date().toISOString())
     .in("roster_status", ["current", "former"])
+    .in("squad_group", ["first_team", "academy", "u18", "on_loan"])
     .is("archived_at", null)
     .maybeSingle();
 
+  let allowedScopes = ["player_photo"];
   if (playerError) {
-    console.error("Could not verify the published player photograph.", playerError);
-    return new Response("Player photograph is temporarily unavailable", {
+    console.error("Could not verify the published team photograph.", playerError);
+    return new Response("Team photograph is temporarily unavailable", {
       status: 503,
       headers: { "Cache-Control": "no-store" }
     });
   }
-  if (!player) return new Response("Not found", { status: 404 });
-  if ((player.roster_status === "current") !== player.is_active) {
+  if (player && (player.roster_status === "current") !== player.is_active) {
     return new Response("Not found", { status: 404 });
+  }
+  if (!player) {
+    const { data: member, error: staffError } = await supabase
+      .from("team_staff")
+      .select("id")
+      .eq("photo_media_id", id)
+      .eq("publication_status", "published")
+      .not("published_at", "is", null)
+      .lte("published_at", new Date().toISOString())
+      .maybeSingle();
+    if (staffError) {
+      console.error("Could not verify the published football staff portrait.", staffError);
+      return new Response("Team photograph is temporarily unavailable", {
+        status: 503,
+        headers: { "Cache-Control": "no-store" }
+      });
+    }
+    if (!member) return new Response("Not found", { status: 404 });
+    allowedScopes = ["player_photo", "team_staff_photo"];
   }
 
   const { data: media, error: mediaError } = await supabase
     .from("media_items")
     .select("storage_path")
     .eq("id", id)
-    .eq("usage_scope", "player_photo")
+    .in("usage_scope", allowedScopes)
     .eq("media_type", "image")
     .maybeSingle();
 
   if (mediaError) {
-    console.error("Could not load the published player photograph.", mediaError);
-    return new Response("Player photograph is temporarily unavailable", {
+    console.error("Could not load the published team photograph.", mediaError);
+    return new Response("Team photograph is temporarily unavailable", {
       status: 503,
       headers: { "Cache-Control": "no-store" }
     });
@@ -54,8 +76,8 @@ export async function GET(
     .createSignedUrl(media.storage_path, 120);
 
   if (signedError) {
-    console.error("Could not create a public player photograph URL.", signedError);
-    return new Response("Player photograph is temporarily unavailable", {
+    console.error("Could not create a public team photograph URL.", signedError);
+    return new Response("Team photograph is temporarily unavailable", {
       status: 503,
       headers: { "Cache-Control": "no-store" }
     });

@@ -11,7 +11,8 @@ application tables:
 | `user_roles` | One role per auth user; controlled role allow-list. |
 | `news_categories` | Unique category name and slug. |
 | `news` | Article fields, category (`SET NULL`), auth author (`SET NULL`), content status and publication time. |
-| `players` | Base squad identity; 0006 adds publication/archive state and the central Media Library association. |
+| `players` | Base squad identity; 0006 adds publication/archive state and the central Media Library association; 0007 adds a squad section. |
+| `team_staff` | Football staff profiles, ordering, publication state, and private Media Library association (0007). |
 | `matches` | Opponent, kickoff, venue, score/status, report, and publication flag. |
 | `transfers` | Player name, transfer type, status, announcement details. |
 | `media_items` | Image/video/live metadata; later migrations add storage ownership and usage scope. |
@@ -43,15 +44,17 @@ role hierarchy by itself: each policy explicitly lists roles.
 RLS is enabled on every application table:
 
 - Public reads: published news whose `published_at <= now()`, categories,
-  published non-archived current/former players, published matches, published transfers, published media, published
-  trophies, active products, variants of active products, and only the
+  published non-archived current/former players and football staff, published
+  matches, published transfers, published media, published trophies, active
+  products, variants of active products, and only the
   `club_name`, `club_location`, and `social_links` settings.
-- Staff writes: news/categories/players/matches/transfers/trophies for
+- Staff writes: news/categories/players/team staff/matches/transfers/trophies for
   super-admin/admin/editor; media for super-admin/admin/media-manager;
   products/variants/orders/order-items for super-admin/admin/shop-manager;
   settings for super-admin/admin.
-- Player records are archived/restored rather than permanently deleted by the
-  application; editors can manage player details and publication state.
+- Migration 0007 allows editors/admins/super-admins to permanently delete
+  player and football staff profiles. Player archive/restore remains available;
+  deletion removes the profile row and keeps the private media asset.
 - Profiles: authenticated users can select/update their own profile.
 - Roles: authenticated users can select their own role; no client role writes.
 - Orders and order items have no public/customer policy. The migration comment
@@ -100,20 +103,40 @@ Other schema decisions to resolve before the corresponding feature:
 - Decide whether deleted products/orders should be retained for audit rather
   than cascade deletion.
 
-## First Team player CMS
+## First Team roster and staff CMS
 
 The current application uses the existing `players` schema: `full_name`,
 `shirt_number`, `position`, `nationality`, `biography`, `photo_url`,
 `photo_media_id`, `is_active`, roster/publication status, and archive fields.
-Player photographs continue to use the central Media Library and the existing
-private `efcc-media` Storage bucket. No additional player columns or child
-tables are required for these workflows.
+Migration `0007_first_team_roster_and_staff.sql` adds the `squad_group` field
+(`first_team`, `academy`, `u18`, or `on_loan`) without duplicating existing
+player fields. The field is nullable and has no default: existing players stay
+unassigned until authorized staff explicitly classify them. Public squad reads
+exclude unassigned profiles; the admin can view and classify them. Player
+photographs continue to use the central Media Library and private `efcc-media`
+Storage bucket.
+
+The same migration adds `team_staff` for football staff profile details, display
+ordering, publication state, and portrait association. It enables RLS, limits
+public reads to published profiles and associated portraits, and grants staff
+CRUD access only to super-admin/admin/editor roles. The app exposes responsive
+roster sections, player/staff profile routes, admin editing and confirmed
+permanent deletion. Deleting a profile removes the row; its private media asset
+is retained and is no longer publicly deliverable.
+
+The proposed `0010_team_photo_position_settings.sql` migration adds nullable
+horizontal/vertical position and zoom settings to player and staff records.
+Null settings keep existing photographs uncropped; staff can save per-profile
+adjustments without creating duplicate media objects. The migration is not
+applied automatically. Staff profile information remains plain text with a
+small supported formatting syntax, rendered as React elements rather than HTML.
 
 The application does not split `full_name` into assumed first/last names,
-does not create another image store, and does not permanently delete player
-records. Staff archive/restore actions preserve existing IDs, slugs, and media
-relationships. Public application queries filter by publication status,
-archive state, roster classification, and the corresponding `is_active` value.
+does not create another image store, and preserves the existing publication
+fields. Player archive/restore remains available. Public application queries
+filter by publication status, archive state, squad group, roster classification,
+and the corresponding `is_active` value. Migration 0007 is local evidence only;
+the intended Supabase project has not been migrated or verified.
 
 ## Master brief entities not represented yet
 

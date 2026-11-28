@@ -6,6 +6,10 @@ import {
   uploadModuleMediaAction,
   type SharedMediaUploadState
 } from "@/app/admin/media-upload-actions";
+import {
+  isSupportedImageType,
+  MAX_IMAGE_UPLOAD_BYTES
+} from "@/lib/media/upload-validation";
 
 const initialState: SharedMediaUploadState = { status: "idle", message: "" };
 
@@ -13,17 +17,29 @@ export function SharedMediaUpload({
   moduleName,
   articleId,
   playerId,
-  onUploaded
+  teamStaffId,
+  clubOfficialId,
+  clubMilestoneId,
+  trophyId,
+  onUploaded,
+  disabled = false,
+  onPendingChange
 }: {
   moduleName: "news" | "team" | "matches" | "club" | "honours" | "store";
   articleId?: string;
   playerId?: string;
+  teamStaffId?: string;
+  clubOfficialId?: string;
+  clubMilestoneId?: string;
+  trophyId?: string;
   onUploaded?: (media: {
     mediaId: string;
     assetUrl: string;
     previewUrl: string;
     fileName: string;
   }) => void;
+  disabled?: boolean;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
@@ -42,6 +58,10 @@ export function SharedMediaUpload({
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  useEffect(() => {
+    onPendingChange?.(pending);
+  }, [onPendingChange, pending]);
 
   useEffect(() => {
     if (state.status === "success" && state.mediaId && state.assetUrl && state.previewUrl && file && handledMediaId !== state.mediaId) {
@@ -65,13 +85,13 @@ export function SharedMediaUpload({
       setFile(null);
       return;
     }
-    if (!["image/jpeg", "image/png", "image/webp"].includes(selected.type)) {
+    if (!isSupportedImageType(selected.type)) {
       setFile(null);
       event.currentTarget.value = "";
       setLocalError("Choose a JPEG, PNG, or WebP image.");
       return;
     }
-    if (selected.size > 10 * 1024 * 1024) {
+    if (selected.size > MAX_IMAGE_UPLOAD_BYTES) {
       setFile(null);
       event.currentTarget.value = "";
       setLocalError("The image must be 10 MB or smaller.");
@@ -86,6 +106,10 @@ export function SharedMediaUpload({
         <input type="hidden" name="module" value={moduleName} />
         {articleId ? <input type="hidden" name="articleId" value={articleId} /> : null}
         {playerId ? <input type="hidden" name="playerId" value={playerId} /> : null}
+        {teamStaffId ? <input type="hidden" name="teamStaffId" value={teamStaffId} /> : null}
+        {clubOfficialId ? <input type="hidden" name="clubOfficialId" value={clubOfficialId} /> : null}
+        {clubMilestoneId ? <input type="hidden" name="clubMilestoneId" value={clubMilestoneId} /> : null}
+        {trophyId ? <input type="hidden" name="trophyId" value={trophyId} /> : null}
         <label htmlFor={`upload-${moduleName}`} className="block text-sm font-bold">Upload image</label>
         <input
           id={`upload-${moduleName}`}
@@ -93,7 +117,7 @@ export function SharedMediaUpload({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           onChange={chooseFile}
-          disabled={pending}
+          disabled={pending || disabled}
           required
           className="mt-2 block w-full text-sm file:mr-4 file:border-0 file:bg-[#111] file:px-4 file:py-3 file:font-bold file:text-white"
         />
@@ -112,7 +136,7 @@ export function SharedMediaUpload({
         ) : null}
         <button
           type="submit"
-          disabled={!file || pending}
+          disabled={!file || pending || disabled}
           className="bg-[#111] px-4 py-3 text-xs font-bold uppercase tracking-[.12em] text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending ? "Uploading..." : "Upload image"}

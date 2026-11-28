@@ -2,19 +2,29 @@ import Image from "next/image";
 import { createClient } from "@/lib/supabase/server";
 import { MediaUploadForm } from "@/components/admin/media-upload-form";
 import { MediaPublicationForm } from "@/components/admin/media-publication-form";
+import { MediaEditForm } from "@/components/admin/media-edit-form";
+import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
+import { deleteMediaAction } from "@/app/admin/(dashboard)/media/actions";
 import { mediaStaffRoles, requireStaffRole } from "@/lib/auth/require-staff-role";
 
 const notices: Record<string, { tone: "success" | "error"; message: string }> = {
   published: { tone: "success", message: "Image published and visible in the public gallery." },
   unpublished: { tone: "success", message: "Image unpublished and removed from the public gallery." },
+  edited: { tone: "success", message: "Image details updated." },
+  deleted: { tone: "success", message: "Unpublished image and its private file were deleted." },
+  "unpublish-first": { tone: "error", message: "Unpublish the image before deleting it." },
+  "delete-blocked": {
+    tone: "error",
+    message: "Storage rejected this deletion. The image may be linked to club content, or the required delete policy may be unavailable in the active Supabase project."
+  },
+  "delete-error": {
+    tone: "error",
+    message: "The image could not be fully deleted. Check the server log before retrying; the private file may already have been removed."
+  },
   unchanged: { tone: "success", message: "The image already has that publishing status." },
   invalid: { tone: "error", message: "The media status request was invalid. Please try again." },
-  "auth-error": { tone: "error", message: "Your session could not be verified. Sign in again and retry." },
   "not-found": { tone: "error", message: "The image was not found or could not be updated." },
-  "not-owner": {
-    tone: "error",
-    message: "The current media policy allows only the uploading staff member to change this image's status."
-  },
+  "edit-error": { tone: "error", message: "The image details could not be updated. Check your access and try again." },
   "update-error": { tone: "error", message: "The image status could not be changed. Check your access and try again." }
 };
 
@@ -31,16 +41,24 @@ export default async function AdminMediaPage({
   await requireStaffRole(mediaStaffRoles, "/admin");
 
   const supabase = await createClient();
-  const { data: authData, error: authError } = await supabase.auth.getUser();
-  if (authError) throw authError;
-  if (!authData.user) throw new Error("The authenticated media staff session could not be loaded.");
 
-  const { data, error } = await supabase
+  const mediaQuery = supabase
     .from("media_items")
-    .select("id,title,category,media_type,asset_url,storage_path,published,created_at,uploaded_by")
+    .select("id,title,description,category,media_type,asset_url,storage_path,published,created_at")
     .eq("media_type", "image")
     .eq("usage_scope", "library")
     .order("created_at", { ascending: false });
+  let mediaResult: Awaited<typeof mediaQuery> | null = null;
+  let fetchError: unknown = null;
+
+  try {
+    mediaResult = await mediaQuery;
+  } catch (error) {
+    fetchError = error;
+  }
+
+  const data = mediaResult?.data ?? [];
+  const error = fetchError ?? mediaResult?.error ?? null;
 
   let items: Array<{
     id: string;
@@ -49,9 +67,9 @@ export default async function AdminMediaPage({
     media_type: string;
     asset_url: string | null;
     storage_path: string | null;
+    description: string | null;
     published: boolean;
     created_at: string;
-    uploaded_by: string | null;
     previewUrl: string | null;
   }> = [];
 
@@ -137,8 +155,6 @@ export default async function AdminMediaPage({
         ) : (
           <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {items.map(item => {
-              const canChangeStatus = item.uploaded_by === authData.user.id;
-
               return (
                 <article key={item.id} className="overflow-hidden border border-neutral-200 bg-white">
                   <div className="relative aspect-[4/3] bg-neutral-100">
@@ -191,13 +207,24 @@ export default async function AdminMediaPage({
                     <MediaPublicationForm
                       mediaId={item.id}
                       published={item.published}
-                      disabled={!canChangeStatus}
                     />
-                    {!canChangeStatus ? (
-                      <p className="text-xs leading-5 text-neutral-500">
-                        Status changes are limited to the uploading staff account by the current database policy.
-                      </p>
-                    ) : null}
+                    <MediaEditForm
+                      mediaId={item.id}
+                      title={item.title}
+                      description={item.description}
+                      category={item.category}
+                    />
+                    {item.published ? (
+                      <p className="text-xs leading-5 text-neutral-500">Unpublish this image before deleting it.</p>
+                    ) : (
+                      <form action={deleteMediaAction} className="border-t border-neutral-200 pt-3">
+                        <input type="hidden" name="mediaId" value={item.id} />
+                        <ConfirmDeleteButton
+                          label="Delete image"
+                          confirmation={`Delete "${item.title}" and its private file? This cannot be undone. Images linked to club content cannot be deleted.`}
+                        />
+                      </form>
+                    )}
                   </div>
                 </article>
               );

@@ -79,18 +79,19 @@ are surfaced.
 **Dependencies:** CMS authorization/data patterns from Phase 6; confirmed club
 data and competitions requirements.
 
-**Work:** The First Team module uses the existing `/admin/team` navigation and
-`/team` public routes, with `/first-team` as a redirect alias. No schema
-expansion is required: the application uses the existing `full_name`,
-`shirt_number`, biography, lifecycle, archive, and Media Library fields.
-Player photos continue to use the private EFCC Media Library relationship.
-Matches and transfers remain separate work.
+**Work:** The First Team module uses `/admin/team` and `/team`, with
+`/first-team` as a redirect alias. The local implementation adds an additive
+`0007_first_team_roster_and_staff.sql` migration for squad sections and football
+staff profiles, plus responsive roster cards, profile routes, and admin CRUD.
+Player/staff portraits continue to use the private EFCC Media Library
+relationship. Matches and transfers remain separate work.
 
 **Acceptance:** Do not mark the player system complete until the application is
-tested against the intended existing schema, RLS and Storage workflows have
-been verified there, and lint/typecheck/build and responsive checks pass.
-Public views expose only published, non-archived eligible players; no
-fabricated player information is permitted.
+tested against the intended existing schema, migration 0007 is applied and
+verified, RLS and Storage workflows have been tested there, and
+lint/typecheck/build and responsive checks pass. Public views expose only
+published, non-archived eligible profiles; no fabricated player or staff
+information is permitted.
 
 ## Phase 8 — Galleries, video centre, and live streaming
 
@@ -106,11 +107,21 @@ secrets remain server-side; playback and unavailable/live states are tested.
 
 **Dependencies:** Approved verified content; authorization pattern from Phase 5.
 
-**Work:** Build honours manager, sponsors, managed club pages, FAQ, contact,
-privacy, terms, and navigation content as confirmed.
+**Status:** Club Management and honours workflows are implemented locally.
+Migration `0011_club_management.sql` is prepared but has not been applied; the
+intended staging project must be positively confirmed first.
 
-**Acceptance:** Public publication states and admin permissions work; legal and
-historical copy is approved by the club.
+**Work:** The local implementation adds The Club hub, role-configurable
+official profiles, club profile and history editors, public leadership routes,
+and honours management on the existing `trophies` table. Sponsors and FAQ remain
+future work; contact, privacy, terms, and navigation content remain subject to
+club approval.
+
+**Acceptance:** Review migration 0011 before any application. Verify RLS,
+association-checked private-media delivery, publication states, and admin
+permissions on a positively confirmed staging project. Legal and historical
+copy must be approved by the club; do not mark the module production-ready until
+database and responsive runtime tests pass.
 
 ## Phase 10 — Official online store and inventory
 

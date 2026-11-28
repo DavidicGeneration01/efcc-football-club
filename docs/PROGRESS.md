@@ -42,12 +42,15 @@ feature is production-ready.
 - [ ] Replace generic section placeholders incrementally with feature routes.
 - [ ] Connect homepage to published Supabase news and matches.
 - [ ] Implement news listing, detail, validation, and staff CRUD.
-- [ ] Implement player profiles and squad management.
+- [x] Add public player cards, profile pages, roster sections, and admin squad classification locally.
+- [x] Add football staff profiles, portrait upload, publication, and permanent-delete workflows locally.
+- [x] Add The Club admin hub, configurable leadership CRUD, club profile and history editors, public leadership routes, and honours management against the existing `trophies` table locally.
+- [ ] Review and apply `0011_club_management.sql` only after the target is positively confirmed as staging; verify its RLS and private-media delivery.
+- [ ] Apply migration `0007_first_team_roster_and_staff.sql` to the intended Supabase project and verify RLS/Storage policy behavior before marking First Team complete.
 - [ ] Implement published fixtures/results and match management.
 - [ ] Implement transfers and management.
 - [ ] Implement galleries, media library, and provider-backed video/live pages.
-- [ ] Implement honours, sponsors, managed club content, FAQ, contact, and legal
-      pages using club-approved information.
+- [ ] Implement sponsors and FAQ using club-approved information.
 
 ## Store and payments
 
@@ -67,11 +70,23 @@ feature is production-ready.
 
 ## Latest checks
 
+- `npx tsc --noEmit`: passed after the Club Management implementation.
+- `npm run lint`: passed.
+- `npm run build`: passed in an isolated output directory using a temporary
+  reserved `.invalid` origin for the production URL guard; the output and
+  temporary config changes were removed. This is not a production deployment.
+- Club Management migration `0011_club_management.sql` is prepared locally and
+  has not been executed. The Supabase dashboard still indicated `main /
+  Production`, so runtime RLS, uploads, and CRUD remain unverified.
 - `npm run dev`: homepage returned HTTP 200; `/admin` and `/admin/media` no longer
   return 404 and redirect to the sign-in page when signed out; login form renders.
 - `npm run lint`: passed with one warning (`index` unused in `app/page.tsx`).
 - `npx tsc --noEmit`: passed after adding admin routes and upload UI.
 - `npm run build`: passed; `/admin` routes are dynamically rendered and the
   build reports the same existing lint warning.
-- Actual staff login and upload remain unverified: `.env.local` is absent and
-  `0002_efcc_media_storage.sql` has not been applied.
+- Actual staff login and upload remain unverified; Supabase configuration is
+  present locally, but the remote migration and authenticated workflows have not
+  been verified by this implementation.
+- First Team roster/staff UI and additive migration `0007_first_team_roster_and_staff.sql`
+  are implemented locally; remote migration, live RLS, portrait upload, and
+  responsive browser checks still require verification.

@@ -59,17 +59,17 @@ export default async function HomePage() {
           <div className="section">
             <SectionHeading eyebrow="Inside the club" title="More from EFCC" />
             <div className="feature-grid">
-              <Link href="/team" className="feature-tile"><span>01 · First team</span><h3>Meet the squad ↗</h3></Link>
-              <Link href="/media" className="feature-tile"><span>02 · Club media</span><h3>Watch & explore ↗</h3></Link>
-              <Link href="/honours" className="feature-tile"><span>03 · Our journey</span><h3>Honours & history ↗</h3></Link>
+              <Link href="/team" className="feature-tile feature-tile-team"><span>01 · First team</span><h3>Meet the squad ↗</h3></Link>
+              <Link href="/media" className="feature-tile feature-tile-media"><span>02 · Club media</span><h3>Watch & explore ↗</h3></Link>
+              <Link href="/honours" className="feature-tile feature-tile-journey"><span>03 · Our journey</span><h3>Honours & history ↗</h3></Link>
             </div>
           </div>
         </section>
 
         <section className="section">
           <SectionHeading eyebrow="Wear the colours" title="Official EFCC store" />
-          <div className="flex flex-col items-start justify-between gap-5 bg-[#f5f5f3] p-8 md:flex-row md:items-center md:p-12">
-            <div><p className="text-xs font-bold tracking-[.18em] text-[#da291c]">THE CLUB. THE COLOURS.</p><h3 className="store-title mt-3 max-w-xl uppercase leading-none tracking-tight">Your colours. Your club.</h3><p className="mt-3 text-sm text-neutral-600">Official jerseys and merchandise will be available here.</p></div>
+          <div className="promo-banner flex flex-col items-start justify-between gap-5 p-8 md:flex-row md:items-center md:p-12">
+            <div><p className="promo-kicker text-xs font-bold tracking-[.18em] text-[#da291c]">THE CLUB. THE COLOURS.</p><h3 className="store-title mt-3 max-w-xl uppercase leading-none tracking-tight">Your colours. Your club.</h3><p className="promo-description mt-3 text-sm text-neutral-600">Official jerseys and merchandise will be available here.</p></div>
             <Link href="/shop" className="primary-button">Explore the store ↗</Link>
           </div>
         </section>

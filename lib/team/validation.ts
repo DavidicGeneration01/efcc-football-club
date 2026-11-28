@@ -2,9 +2,11 @@ import { isUuid, slugify } from "@/lib/news/validation";
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const rosterStatuses = ["current", "former", "needs_review"] as const;
+const squadGroups = ["first_team", "academy", "u18", "on_loan"] as const;
 const saveIntents = ["save", "draft", "publish"] as const;
 
 export type RosterStatus = (typeof rosterStatuses)[number];
+export type SquadGroup = (typeof squadGroups)[number];
 export type PlayerSaveIntent = (typeof saveIntents)[number];
 
 export type PlayerInput = {
@@ -16,6 +18,7 @@ export type PlayerInput = {
   nationality: string | null;
   biography: string | null;
   rosterStatus: RosterStatus;
+  squadGroup: SquadGroup | null;
   intent: PlayerSaveIntent;
 };
 
@@ -45,6 +48,7 @@ export function parsePlayerInput(formData: FormData): PlayerValidationResult {
   const nationality = readText(formData, "nationality");
   const biography = readText(formData, "biography");
   const rosterStatusValue = readText(formData, "roster_status");
+  const squadGroupValue = readText(formData, "squad_group");
   const intentValue = readText(formData, "intent");
 
   if (idValue && !isUuid(idValue)) return { success: false, message: "The player identifier is invalid." };
@@ -63,6 +67,14 @@ export function parsePlayerInput(formData: FormData): PlayerValidationResult {
   if (!isRosterStatus(rosterStatusValue)) {
     return { success: false, message: "Choose a valid current/former classification." };
   }
+  const squadGroup = squadGroupValue === "" && idValue
+    ? null
+    : isSquadGroup(squadGroupValue)
+      ? squadGroupValue
+      : undefined;
+  if (squadGroup === undefined) {
+    return { success: false, message: "Choose a valid squad section." };
+  }
   if (!isPlayerSaveIntent(intentValue)) {
     return { success: false, message: "Choose a valid save or publish action." };
   }
@@ -78,6 +90,7 @@ export function parsePlayerInput(formData: FormData): PlayerValidationResult {
       nationality: nationality || null,
       biography: biography || null,
       rosterStatus: rosterStatusValue,
+      squadGroup,
       intent: intentValue
     }
   };
@@ -85,6 +98,10 @@ export function parsePlayerInput(formData: FormData): PlayerValidationResult {
 
 export function isRosterStatus(value: string): value is RosterStatus {
   return (rosterStatuses as readonly string[]).includes(value);
+}
+
+export function isSquadGroup(value: string): value is SquadGroup {
+  return (squadGroups as readonly string[]).includes(value);
 }
 
 export function isPlayerSaveIntent(value: string): value is PlayerSaveIntent {

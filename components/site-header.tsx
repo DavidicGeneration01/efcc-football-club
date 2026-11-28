@@ -1,13 +1,15 @@
 import Link from "next/link";
+import Image from "next/image";
 
 const links = [
-  ["THE CLUB", "/club"],
+  ["ABOUT", "/club"],
   ["FIRST TEAM", "/team"],
   ["MATCH CENTRE", "/matches"],
-  ["NEWS", "/news"],
+  ["BLOG", "/news"],
   ["MEDIA", "/media"],
   ["HONOURS", "/honours"],
-  ["STORE", "/shop"]
+  ["STORE", "/shop"],
+  ["CONTACT", "/contact"]
 ];
 
 export function SiteHeader() {
@@ -16,7 +18,7 @@ export function SiteHeader() {
       <div className="topline"><div className="mx-auto max-w-[1440px] px-7 py-2">OFFICIAL WEBSITE · GARKI AREA 3, ABUJA, NIGERIA</div></div>
       <div className="header-inner">
         <Link href="/" className="brand" aria-label="EFCC Football Club home">
-          <span className="brand-mark">EFCC</span>
+          <Image src="/image/club/efcc-logo.png" alt="" width={118} height={131} priority className="brand-logo" />
           <span><span className="brand-name block">EFCC FOOTBALL CLUB</span><span className="brand-location block">Abuja · Nigeria</span></span>
         </Link>
         <nav className="main-nav" aria-label="Main navigation">

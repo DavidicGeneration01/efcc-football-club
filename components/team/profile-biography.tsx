@@ -1,0 +1,56 @@
+import type { ReactNode } from "react";
+
+function renderInlineFormatting(text: string, keyPrefix: string): ReactNode[] {
+  return text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={`${keyPrefix}-${index}`}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("*") && part.endsWith("*")) {
+      return <em key={`${keyPrefix}-${index}`}>{part.slice(1, -1)}</em>;
+    }
+    return part;
+  });
+}
+
+export function ProfileBiography({ biography }: { biography: string }) {
+  const blocks: Array<{ type: "paragraph"; lines: string[] } | { type: "heading"; text: string }> = [];
+  let paragraph: string[] = [];
+
+  function flushParagraph() {
+    if (paragraph.length) {
+      blocks.push({ type: "paragraph", lines: paragraph });
+      paragraph = [];
+    }
+  }
+
+  biography.split(/\r?\n/).forEach(line => {
+    if (line.startsWith("## ")) {
+      flushParagraph();
+      blocks.push({ type: "heading", text: line.slice(3) });
+    } else if (!line.trim()) {
+      flushParagraph();
+    } else {
+      paragraph.push(line);
+    }
+  });
+  flushParagraph();
+
+  return (
+    <div className="mt-4 space-y-4 text-sm leading-7 text-neutral-600">
+      {blocks.map((block, index) => block.type === "heading" ? (
+        <h3 key={index} className="text-base font-bold text-neutral-900">
+          <strong>{renderInlineFormatting(block.text, `heading-${index}`)}</strong>
+        </h3>
+      ) : (
+        <p key={index} className="whitespace-pre-line">
+          {block.lines.map((line, lineIndex) => (
+            <span key={lineIndex}>
+              {lineIndex ? <br /> : null}
+              {renderInlineFormatting(line, `paragraph-${index}-${lineIndex}`)}
+            </span>
+          ))}
+        </p>
+      ))}
+    </div>
+  );
+}
