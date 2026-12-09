@@ -23,6 +23,19 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const maxUploadBytes = 256_000_000_000;
 const responseHeaders = { "cache-control": "no-store" };
 
+type YoutubeVideoResource = {
+  id: string;
+  snippet?: {
+    channelId?: string;
+    title?: string;
+    description?: string;
+    thumbnails?: Record<string, { url?: string }>;
+  };
+  status?: { privacyStatus?: string; embeddable?: boolean };
+  processingDetails?: { processingStatus?: string };
+  contentDetails?: { duration?: string };
+};
+
 function validVideoMime(value: unknown): value is string {
   return typeof value === "string" &&
     (value === "application/octet-stream" || /^video\/[a-z0-9.+-]+$/i.test(value));
@@ -81,7 +94,7 @@ function mutableVideoStatus(status: Record<string, unknown> | null | undefined, 
   return result;
 }
 
-async function verifyOnOfficialChannel(service: SupabaseClient, videoId: string) {
+async function verifyOnOfficialChannel(service: SupabaseClient, videoId: string): Promise<YoutubeVideoResource> {
   const connection = await getConnection(service);
   if (!connection.management_refresh_token_ciphertext) {
     throw new Error("The verified channel-management connection is unavailable.");
@@ -91,12 +104,35 @@ async function verifyOnOfficialChannel(service: SupabaseClient, videoId: string)
     token.token,
     `https://www.googleapis.com/youtube/v3/videos?part=id%2Csnippet%2Cstatus%2CprocessingDetails%2CcontentDetails&id=${encodeURIComponent(videoId)}`,
   );
-  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(`YouTube metadata verification failed (HTTP ${response.status}). Check the channel connection and retry.`);
+  }
+  const data: { items?: YoutubeVideoResource[] } = await response.json();
   const item = data.items?.[0];
-  if (!response.ok || !item || item.snippet?.channelId !== env("YOUTUBE_CHANNEL_ID")) {
-    throw new Error("YouTube could not verify this video on the official EFCC channel.");
+  if (!item) throw new Error("YouTube did not find an accessible video with this ID.");
+  if (item.id !== videoId || !item.snippet) {
+    throw new Error("YouTube returned incomplete metadata for this video. Retry verification.");
+  }
+  if (item.snippet?.channelId !== env("YOUTUBE_CHANNEL_ID")) {
+    throw new Error("This video does not belong to the configured official EFCC YouTube channel.");
   }
   return item;
+}
+
+function youtubeThumbnail(item: YoutubeVideoResource): string | null {
+  const thumbnails = item.snippet?.thumbnails;
+  for (const key of ["maxres", "standard", "high", "medium", "default"]) {
+    const url = thumbnails?.[key]?.url;
+    if (typeof url === "string" && url.startsWith("https://")) return url;
+  }
+  return null;
+}
+
+function processingStatus(item: YoutubeVideoResource): "succeeded" | "failed" | "processing" {
+  const status = item.processingDetails?.processingStatus;
+  return status === "succeeded" ? "succeeded"
+    : status === "failed" || status === "terminated" ? "failed"
+    : "processing";
 }
 
 Deno.serve(async request => {
@@ -109,12 +145,16 @@ Deno.serve(async request => {
   try {
     headers = { ...corsHeaders(request), ...responseHeaders };
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, headers);
-    const { userId, service } = await requireStaff(request);
+    const { userId, role, service } = await requireStaff(request);
     auditService = service;
     auditUserId = userId;
     const body = await readJson(request);
     const action = body.action;
     auditAction = typeof action === "string" ? action : "unknown";
+
+    if (["createUpload", "resumeUpload", "recordProgress", "completeUpload"].includes(String(action))) {
+      return json({ error: "Video-file uploads are disabled. Add an existing verified YouTube video link instead." }, 410, headers);
+    }
 
     if (action === "connectionStatus") {
       const { data, error } = await service
@@ -128,6 +168,192 @@ Deno.serve(async request => {
         uploadReady: Boolean(data?.upload_connected_at),
         channelTitle: data?.channel_title ?? null,
       }, 200, headers);
+    }
+
+    if (action === "verifyLink") {
+      const videoId = body.videoId;
+      if (typeof videoId !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+        return json({ error: "Enter a valid YouTube video URL." }, 400, headers);
+      }
+      const item = await verifyOnOfficialChannel(service, videoId);
+      const thumbnailUrl = youtubeThumbnail(item);
+      return json({
+        videoId: item.id,
+        title: typeof item.snippet?.title === "string" ? item.snippet.title : "",
+        description: typeof item.snippet?.description === "string" ? item.snippet.description : "",
+        thumbnailUrl,
+        thumbnailAvailable: Boolean(thumbnailUrl),
+        visibility: item.status?.privacyStatus ?? "private",
+        processingStatus: processingStatus(item),
+      }, 200, headers);
+    }
+
+    if (action === "saveLink") {
+      const videoId = body.videoId;
+      const videoItemId = body.videoItemId;
+      const category = body.category;
+      const matchVideoType = body.matchVideoType;
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      const description = typeof body.description === "string" ? body.description.trim() : "";
+      const matchId = body.matchId === undefined || body.matchId === "" || body.matchId === null ? null : body.matchId;
+      const displayOrder = body.displayOrder;
+      const publicationStatus = body.publicationStatus;
+      const thumbnailMediaId = body.thumbnailMediaId === undefined || body.thumbnailMediaId === "" || body.thumbnailMediaId === null
+        ? null
+        : body.thumbnailMediaId;
+
+      if (typeof videoId !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(videoId) ||
+        (videoItemId !== undefined && videoItemId !== null &&
+          (typeof videoItemId !== "string" || !uuidPattern.test(videoItemId))) ||
+        !categories.has(String(category)) ||
+        title.length < 1 || title.length > 100 || description.length > 5000 ||
+        (category === "training" && matchVideoType !== null) ||
+        (category === "match_highlights" && !["highlights", "full_match", "other"].includes(String(matchVideoType))) ||
+        (matchId !== null && (typeof matchId !== "string" || !uuidPattern.test(matchId))) ||
+        typeof displayOrder !== "number" || !Number.isSafeInteger(displayOrder) ||
+        displayOrder < 0 || displayOrder > 100000 ||
+        !["draft", "published", "archived"].includes(String(publicationStatus)) ||
+        (thumbnailMediaId !== null &&
+          (typeof thumbnailMediaId !== "string" || !uuidPattern.test(thumbnailMediaId)))) {
+        return json({ error: "Video details are invalid. Review the fields and try again." }, 400, headers);
+      }
+
+      const existingResult = typeof videoItemId === "string"
+        ? await service.from("video_library_items")
+          .select("id,youtube_video_id,thumbnail_media_id,match_id,cms_status,published_at,processing_status")
+          .eq("id", videoItemId)
+          .maybeSingle()
+        : { data: null, error: null };
+      if (existingResult.error) throw new Error("Could not load the video record before saving.");
+      if (typeof videoItemId === "string" && !existingResult.data) {
+        return json({ error: "The video record no longer exists. Refresh and retry." }, 404, headers);
+      }
+      const existing = existingResult.data;
+      if (role === "media_manager" && matchId !== (existing?.match_id ?? null)) {
+        return json({ error: "Your staff role cannot change Match Centre associations." }, 403, headers);
+      }
+      const item = await verifyOnOfficialChannel(service, videoId);
+      const verifiedThumbnailUrl = youtubeThumbnail(item);
+      let effectiveThumbnailMediaId: string | null = null;
+      let thumbnailSource: "youtube" | "custom" | "none" = verifiedThumbnailUrl ? "youtube" : "none";
+
+      if (thumbnailMediaId !== null) {
+        if (verifiedThumbnailUrl) {
+          return json({ error: "YouTube provides a usable thumbnail; a custom thumbnail cannot replace it." }, 400, headers);
+        }
+        const { data: media, error: mediaError } = await service.from("media_items")
+          .select("id,uploaded_by,usage_scope,media_type,published")
+          .eq("id", thumbnailMediaId)
+          .maybeSingle();
+        if (mediaError || !media ||
+          media.usage_scope !== "video_thumbnail" ||
+          media.media_type !== "image" ||
+          media.published !== false ||
+          (media.uploaded_by !== userId &&
+            !(existing?.youtube_video_id === videoId && existing.thumbnail_media_id === thumbnailMediaId))) {
+          return json({ error: "The custom thumbnail is invalid or is not available to this video." }, 400, headers);
+        }
+        effectiveThumbnailMediaId = thumbnailMediaId;
+        thumbnailSource = "custom";
+      } else if (!verifiedThumbnailUrl && existing?.youtube_video_id === videoId && existing.thumbnail_media_id) {
+        effectiveThumbnailMediaId = existing.thumbnail_media_id;
+        thumbnailSource = "custom";
+      }
+
+      if (matchId) {
+        const { data: match, error: matchError } = await service.from("matches")
+          .select("id")
+          .eq("id", matchId)
+          .maybeSingle();
+        if (matchError) throw new Error("Could not verify the selected match.");
+        if (!match) return json({ error: "The selected match no longer exists." }, 400, headers);
+      }
+
+      const visibility = ["private", "unlisted", "public"].includes(String(item.status?.privacyStatus))
+        ? item.status?.privacyStatus ?? "private"
+        : "private";
+      const processing = item.processingDetails?.processingStatus
+        ? processingStatus(item)
+        : existing?.youtube_video_id === videoId && existing.processing_status === "succeeded"
+          ? existing.processing_status
+          : "processing";
+      if (publicationStatus === "published" &&
+        (visibility !== "public" || processing !== "succeeded" || item.status?.embeddable === false)) {
+        return json({ error: "Only a processed, public, embeddable video on the official channel can be published on the EFCC website." }, 409, headers);
+      }
+
+      const timestamp = new Date().toISOString();
+      const savedStatus = publicationStatus as "draft" | "published" | "archived";
+      const record = {
+        youtube_video_id: item.id,
+        youtube_channel_id: item.snippet?.channelId ?? env("YOUTUBE_CHANNEL_ID"),
+        category,
+        match_video_type: category === "match_highlights" ? matchVideoType : null,
+        title,
+        description,
+        thumbnail_url: thumbnailSource === "youtube" ? verifiedThumbnailUrl : null,
+        thumbnail_source: thumbnailSource,
+        thumbnail_media_id: effectiveThumbnailMediaId,
+        match_id: matchId,
+        display_order: displayOrder,
+        youtube_verified_at: timestamp,
+        visibility,
+        processing_status: processing,
+        cms_status: savedStatus,
+        published_at: savedStatus === "published"
+          ? existing?.cms_status === "published" && existing.youtube_video_id === videoId
+            ? existing.published_at ?? timestamp
+            : timestamp
+          : null,
+        updated_by: userId,
+        updated_at: timestamp,
+      };
+      const savedResult = typeof videoItemId === "string"
+        ? await service.from("video_library_items").update(record).eq("id", videoItemId).select("id").maybeSingle()
+        : await service.from("video_library_items").insert({ ...record, uploaded_by: userId }).select("id").maybeSingle();
+      if (savedResult.error || !savedResult.data) {
+        if (savedResult.error?.code === "23505") {
+          return json({ error: "This YouTube video is already in the EFCC video library." }, 409, headers);
+        }
+        throw new Error("Could not save the verified video to the EFCC library.");
+      }
+      await writeActionLog(service, {
+        actorId: userId,
+        action: typeof videoItemId === "string" ? "video_link_updated" : "video_link_added",
+        targetType: "video",
+        targetId: videoId,
+        outcome: "success",
+      });
+      return json({
+        saved: true,
+        videoItemId: savedResult.data.id,
+        thumbnailSource,
+        thumbnailUrl: record.thumbnail_url,
+        thumbnailMediaId: effectiveThumbnailMediaId,
+        processingStatus: processing,
+      }, 200, headers);
+    }
+
+    if (action === "deleteVideo") {
+      const videoItemId = body.videoItemId;
+      if (typeof videoItemId !== "string" || !uuidPattern.test(videoItemId)) {
+        return json({ error: "A valid video record is required." }, 400, headers);
+      }
+      const { data: deleted, error: deleteError } = await service.from("video_library_items")
+        .delete()
+        .eq("id", videoItemId)
+        .select("id,youtube_video_id")
+        .maybeSingle();
+      if (deleteError) throw new Error("Could not delete the video management record.");
+      if (!deleted) return json({ error: "The video record was not found." }, 404, headers);
+      await writeActionLog(service, {
+        actorId: userId,
+        action: "video_record_deleted",
+        targetType: "video",
+        targetId: deleted.youtube_video_id ?? deleted.id,
+        outcome: "success",
+      });
+      return json({ deleted: true }, 200, headers);
     }
 
     if (action === "createUpload") {
@@ -391,14 +617,13 @@ Deno.serve(async request => {
             .update({
               youtube_video_id: uploadedVideo.id,
               youtube_channel_id: uploadedVideo.snippet.channelId,
-              title: uploadedVideo.snippet.title,
-              description: uploadedVideo.snippet.description ?? "",
-              thumbnail_url: uploadedVideo.snippet.thumbnails?.high?.url ??
-                uploadedVideo.snippet.thumbnails?.default?.url ?? null,
+              title: uploadedVideo.snippet?.title ?? "",
+              description: uploadedVideo.snippet?.description ?? "",
+              thumbnail_url: youtubeThumbnail(uploadedVideo),
+              thumbnail_source: youtubeThumbnail(uploadedVideo) ? "youtube" : "none",
+              youtube_verified_at: new Date().toISOString(),
               visibility: uploadedVideo.status?.privacyStatus ?? "private",
-              processing_status: uploadedVideo.processingDetails?.processingStatus === "succeeded"
-                ? "succeeded"
-                : uploadedVideo.processingDetails?.processingStatus === "failed" ? "failed" : "processing",
+              processing_status: processingStatus(uploadedVideo),
               duration_seconds: durationSeconds(uploadedVideo.contentDetails?.duration),
               updated_by: userId,
             })
@@ -435,14 +660,13 @@ Deno.serve(async request => {
           .update({
             youtube_video_id: uploadedVideo.id,
             youtube_channel_id: uploadedVideo.snippet.channelId,
-            title: uploadedVideo.snippet.title,
-            description: uploadedVideo.snippet.description ?? "",
-            thumbnail_url: uploadedVideo.snippet.thumbnails?.high?.url ??
-              uploadedVideo.snippet.thumbnails?.default?.url ?? null,
+            title: uploadedVideo.snippet?.title ?? "",
+            description: uploadedVideo.snippet?.description ?? "",
+            thumbnail_url: youtubeThumbnail(uploadedVideo),
+            thumbnail_source: youtubeThumbnail(uploadedVideo) ? "youtube" : "none",
+            youtube_verified_at: new Date().toISOString(),
             visibility: uploadedVideo.status?.privacyStatus ?? "private",
-            processing_status: uploadedVideo.processingDetails?.processingStatus === "succeeded"
-              ? "succeeded"
-              : uploadedVideo.processingDetails?.processingStatus === "failed" ? "failed" : "processing",
+            processing_status: processingStatus(uploadedVideo),
             duration_seconds: durationSeconds(uploadedVideo.contentDetails?.duration),
             updated_by: userId,
           })
@@ -525,7 +749,7 @@ Deno.serve(async request => {
         return json({ error: "A valid video record is required." }, 400, headers);
       }
       const { data: video, error: readError } = await service.from("video_library_items")
-        .select("id,youtube_video_id,visibility,processing_status,cms_status")
+        .select("id,youtube_video_id,visibility,processing_status,cms_status,youtube_verified_at")
         .eq("id", videoItemId)
         .maybeSingle();
       if (readError || !video?.youtube_video_id) throw new Error("Uploaded video record not found.");
@@ -552,9 +776,9 @@ Deno.serve(async request => {
         throw new Error("The video does not belong to the official EFCC channel.");
       }
       if (action === "publish" &&
-        (visibility !== "public" || video.processing_status !== "succeeded" ||
-          current.processingDetails?.processingStatus !== "succeeded")) {
-        return json({ error: "Only processed public YouTube videos can be published on the EFCC website." }, 409, headers);
+        (!video.youtube_verified_at || visibility !== "public" || video.processing_status !== "succeeded" ||
+          current.processingDetails?.processingStatus !== "succeeded" || current.status?.embeddable === false)) {
+        return json({ error: "Only verified, processed, embeddable public YouTube videos can be published on the EFCC website. Verify the link or refresh processing status first." }, 409, headers);
       }
       if (action === "setVisibility" || action === "publish") {
         const updateResponse = await youtubeRequest(
@@ -604,36 +828,33 @@ Deno.serve(async request => {
         return json({ error: "A valid video record is required." }, 400, headers);
       }
       const { data: video, error } = await service.from("video_library_items")
-        .select("id,youtube_video_id")
+        .select("id,youtube_video_id,thumbnail_source,thumbnail_media_id,processing_status")
         .eq("id", videoItemId)
         .maybeSingle();
       if (error || !video?.youtube_video_id) throw new Error("Uploaded video record not found.");
-      const connection = await getConnection(service);
-      const token = await accessToken(connection.management_refresh_token_ciphertext, [
-        "https://www.googleapis.com/auth/youtube.force-ssl",
-      ]);
-      const response = await youtubeRequest(
-        token.token,
-        `https://www.googleapis.com/youtube/v3/videos?part=snippet%2Cstatus%2CprocessingDetails%2CcontentDetails&id=${encodeURIComponent(video.youtube_video_id)}`,
-      );
-      const data = await response.json();
-      const item = data.items?.[0];
-      if (!response.ok || !item || item.snippet?.channelId !== env("YOUTUBE_CHANNEL_ID")) {
-        throw new Error("YouTube status could not be verified.");
-      }
-      const processing = item.processingDetails?.processingStatus;
-      const mappedStatus = processing === "succeeded" ? "succeeded"
-        : processing === "failed" ? "failed"
-        : processing === "terminated" ? "failed"
-        : "processing";
+      const item = await verifyOnOfficialChannel(service, video.youtube_video_id);
+      const mappedStatus = item.processingDetails?.processingStatus
+        ? processingStatus(item)
+        : video.processing_status;
+      const detectedThumbnail = youtubeThumbnail(item);
+      const keepCustomThumbnail = !detectedThumbnail
+        && video.thumbnail_source === "custom"
+        && Boolean(video.thumbnail_media_id);
       const { error: updateError } = await service.from("video_library_items")
         .update({
           processing_status: mappedStatus,
-          thumbnail_url: item.snippet.thumbnails?.high?.url ?? item.snippet.thumbnails?.default?.url ?? null,
+          thumbnail_url: keepCustomThumbnail ? null : detectedThumbnail,
+          thumbnail_source: keepCustomThumbnail ? "custom" : detectedThumbnail ? "youtube" : "none",
+          thumbnail_media_id: keepCustomThumbnail ? video.thumbnail_media_id : null,
+          youtube_verified_at: new Date().toISOString(),
           visibility: item.status?.privacyStatus ?? "private",
           duration_seconds: durationSeconds(item.contentDetails?.duration),
-          cms_status: mappedStatus === "succeeded" ? undefined : "draft",
-          published_at: mappedStatus === "succeeded" ? undefined : null,
+          cms_status: mappedStatus === "succeeded" && (item.status?.privacyStatus ?? "private") === "public"
+            ? undefined
+            : "draft",
+          published_at: mappedStatus === "succeeded" && (item.status?.privacyStatus ?? "private") === "public"
+            ? undefined
+            : null,
         })
         .eq("id", video.id);
       if (updateError) throw new Error("Could not save YouTube processing status.");
@@ -645,7 +866,8 @@ Deno.serve(async request => {
     if (auditService && auditUserId) {
       const targetType = auditAction.includes("Upload") || auditAction === "recordProgress" || auditAction === "completeUpload"
         ? "upload"
-        : auditAction.includes("Visibility") || auditAction.includes("publish") || auditAction === "saveVideo" || auditAction === "syncStatus"
+        : auditAction.includes("Visibility") || auditAction.includes("publish") ||
+          ["saveVideo", "saveLink", "verifyLink", "deleteVideo", "syncStatus"].includes(auditAction)
           ? "video" : "connection";
       await writeActionLog(auditService, {
         actorId: auditUserId,

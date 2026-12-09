@@ -123,6 +123,27 @@ SELECT
      OR (publication_status = 'archived' AND scheduled_publish_at IS NULL)
    )) AS schedule_constraint_violations,
   (SELECT count(*) FROM public.competitions
+   WHERE char_length(name) NOT BETWEEN 1 AND 160) AS competition_name_length_violations,
+  (SELECT count(*) FROM public.competitions
+   WHERE char_length(slug) NOT BETWEEN 1 AND 180) AS competition_slug_length_violations,
+  (SELECT count(*) FROM public.matches
+   WHERE (efcc_score IS NOT NULL AND efcc_score < 0)
+      OR (opponent_score IS NOT NULL AND opponent_score < 0)) AS negative_legacy_score_count,
+  (SELECT count(*) FROM public.matches
+   WHERE home_team_id IS NOT NULL
+     AND away_team_id IS NOT NULL
+     AND (
+     home_away IS NULL
+     OR home_score IS DISTINCT FROM CASE
+       WHEN home_away = 'home' THEN efcc_score
+       WHEN home_away = 'away' THEN opponent_score
+     END
+     OR away_score IS DISTINCT FROM CASE
+       WHEN home_away = 'home' THEN opponent_score
+       WHEN home_away = 'away' THEN efcc_score
+     END
+     )) AS linked_match_score_mismatch_count,
+  (SELECT count(*) FROM public.competitions
    WHERE publication_status = 'published' AND published_at IS NULL) AS published_competitions_with_null_timestamp;
 
 -- PRE-FLIGHT 4: Save/compare the existing policies and standings view.

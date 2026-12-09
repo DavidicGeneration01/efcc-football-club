@@ -1,7 +1,19 @@
 project_id = "onvslvjxeeatvanybjsk"
 
+[functions.youtube-oauth]
+verify_jwt = true
+
 [functions.youtube-oauth-callback]
 verify_jwt = false
 
+[functions.youtube-media]
+verify_jwt = true
+
+[functions.youtube-live]
+verify_jwt = true
+
 [functions.youtube-reconcile]
+verify_jwt = false
+
+[functions.match-crest-cleanup]
 verify_jwt = false

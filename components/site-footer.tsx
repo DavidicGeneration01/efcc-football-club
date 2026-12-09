@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CookieSettingsLink } from "@/components/privacy/cookie-settings-link";
 
 export function SiteFooter() {
   return (
@@ -11,6 +12,7 @@ export function SiteFooter() {
         </div>
         <div className="footer-links">
           <Link href="/club">About</Link><Link href="/team">First Team</Link><Link href="/matches">Matches</Link><Link href="/news">Blog</Link><Link href="/media">Media</Link><Link href="/shop">Store</Link><Link href="/contact">Contact</Link><Link href="/privacy">Privacy Policy</Link><Link href="/terms">Terms</Link>
+          <CookieSettingsLink />
         </div>
       </div>
       <div className="footer-bottom">© {new Date().getFullYear()} EFCC Football Club · All rights reserved</div>

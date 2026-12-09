@@ -6,6 +6,7 @@ import {
   youtubeRequest,
   writeActionLog,
 } from "../_shared/youtube.ts";
+import { associateConfirmedReplay } from "../_shared/live-archive.ts";
 
 function constantTimeEqual(left: string, right: string): boolean {
   if (left.length !== right.length) return false;
@@ -41,12 +42,12 @@ Deno.serve(async request => {
   }
 
   const token = await accessToken(connection.management_refresh_token_ciphertext, [managementScope]);
-  const result = { videosChecked: 0, videosUpdated: 0, broadcastsChecked: 0, broadcastsUpdated: 0, failures: 0 };
+  const result = { videosChecked: 0, videosUpdated: 0, broadcastsChecked: 0, broadcastsUpdated: 0, archivesLinked: 0, failures: 0 };
   const { data: videos, error: videosError } = await service
     .from("video_library_items")
-    .select("id,youtube_video_id")
+    .select("id,youtube_video_id,thumbnail_source,thumbnail_media_id,processing_status")
     .not("youtube_video_id", "is", null)
-    .in("processing_status", ["pending", "processing"])
+    .neq("processing_status", "deleted")
     .order("updated_at", { ascending: true })
     .limit(50);
   if (videosError) throw new Error("Could not load videos for YouTube reconciliation.");
@@ -60,21 +61,55 @@ Deno.serve(async request => {
       );
       const data = await response.json();
       const item = data.items?.[0];
-      if (!response.ok || !item || item.snippet?.channelId !== env("YOUTUBE_CHANNEL_ID")) {
-        throw new Error("video_verification_failed");
+      if (!response.ok) throw new Error("video_verification_failed");
+      if (!item || item.snippet?.channelId !== env("YOUTUBE_CHANNEL_ID")) {
+        const { error: unavailableError } = await service.from("video_library_items")
+          .update({
+            processing_status: "deleted",
+            visibility: "private",
+            cms_status: "draft",
+            published_at: null,
+            youtube_verified_at: null,
+          })
+          .eq("id", video.id);
+        if (unavailableError) throw new Error("video_unavailable_update_failed");
+        result.videosUpdated += 1;
+        await writeActionLog(service, {
+          actorId: null,
+          action: "video_unavailable",
+          targetType: "video",
+          targetId: video.youtube_video_id,
+          outcome: "success",
+        });
+        continue;
       }
       const processing = item.processingDetails?.processingStatus;
       const status = processing === "succeeded" ? "succeeded"
         : processing === "failed" || processing === "terminated" ? "failed"
-        : "processing";
+        : processing ? "processing" : video.processing_status;
+      const youtubeThumbnailUrl = [
+        item.snippet.thumbnails?.maxres?.url,
+        item.snippet.thumbnails?.standard?.url,
+        item.snippet.thumbnails?.high?.url,
+        item.snippet.thumbnails?.medium?.url,
+        item.snippet.thumbnails?.default?.url,
+      ].find((url: unknown): url is string => typeof url === "string" && url.startsWith("https://")) ?? null;
+      const keepCustomThumbnail = !youtubeThumbnailUrl
+        && video.thumbnail_source === "custom"
+        && Boolean(video.thumbnail_media_id);
+      const visibility = item.status?.privacyStatus ?? "private";
+      const stillPublishable = status === "succeeded" && visibility === "public" && item.status?.embeddable !== false;
       const { error } = await service.from("video_library_items")
         .update({
           processing_status: status,
-          thumbnail_url: item.snippet.thumbnails?.high?.url ?? item.snippet.thumbnails?.default?.url ?? null,
-          visibility: item.status?.privacyStatus ?? "private",
+          thumbnail_url: keepCustomThumbnail ? null : youtubeThumbnailUrl,
+          thumbnail_source: keepCustomThumbnail ? "custom" : youtubeThumbnailUrl ? "youtube" : "none",
+          thumbnail_media_id: keepCustomThumbnail ? video.thumbnail_media_id : null,
+          youtube_verified_at: new Date().toISOString(),
+          visibility,
           duration_seconds: durationSeconds(item.contentDetails?.duration),
-          cms_status: status === "succeeded" ? undefined : "draft",
-          published_at: status === "succeeded" ? undefined : null,
+          cms_status: stillPublishable ? undefined : "draft",
+          published_at: stillPublishable ? undefined : null,
         })
         .eq("id", video.id);
       if (error) throw new Error("video_metadata_update_failed");
@@ -91,9 +126,9 @@ Deno.serve(async request => {
 
   const { data: events, error: eventsError } = await service
     .from("livestream_events")
-    .select("id,youtube_broadcast_id")
+    .select("id,youtube_broadcast_id,lifecycle_status,match_id,replay_video_item_id,created_by")
     .not("youtube_broadcast_id", "is", null)
-    .in("lifecycle_status", ["scheduled", "ready", "testing", "live"])
+    .in("lifecycle_status", ["scheduled", "ready", "testing", "live", "ended"])
     .order("last_synced_at", { ascending: true, nullsFirst: true })
     .limit(50);
   if (eventsError) throw new Error("Could not load livestreams for YouTube reconciliation.");
@@ -123,6 +158,15 @@ Deno.serve(async request => {
         .eq("id", event.id);
       if (error) throw new Error("broadcast_status_update_failed");
       result.broadcastsUpdated += 1;
+      if (lifecycleStatus === "ended" && !event.replay_video_item_id) {
+        const archive = await associateConfirmedReplay(service, event.created_by, token.token, {
+          id: event.id,
+          youtube_broadcast_id: event.youtube_broadcast_id,
+          match_id: event.match_id,
+          replay_video_item_id: event.replay_video_item_id,
+        });
+        if (archive.videoItemId) result.archivesLinked += 1;
+      }
     } catch (error) {
       result.failures += 1;
       await writeActionLog(service, {

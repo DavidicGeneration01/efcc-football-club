@@ -5,10 +5,14 @@ import { SectionHeading } from "@/components/section-heading";
 import { NewsCard } from "@/components/news/news-card";
 import { hasSupabaseEnv } from "@/lib/supabase/env";
 import { getLatestPublishedNews, NewsQueryError } from "@/lib/news/queries";
+import { HomeMatchWidget } from "@/components/matches/home-match-widget";
+import { getHomepageMatches, MatchQueryError } from "@/lib/matches/queries";
 
 export default async function HomePage() {
   let latestNews: Awaited<ReturnType<typeof getLatestPublishedNews>> = [];
   let newsUnavailable = !hasSupabaseEnv();
+  let matchData: Awaited<ReturnType<typeof getHomepageMatches>> = { fixture: null, result: null, live: [] };
+  let matchUnavailable = !hasSupabaseEnv();
 
   if (!newsUnavailable) {
     try {
@@ -17,6 +21,16 @@ export default async function HomePage() {
       if (!(error instanceof NewsQueryError)) throw error;
       console.error("Could not load published news for the homepage.", error);
       newsUnavailable = true;
+    }
+  }
+
+  if (!matchUnavailable) {
+    try {
+      matchData = await getHomepageMatches();
+    } catch (error) {
+      if (!(error instanceof MatchQueryError)) throw error;
+      console.error("Could not load match data for the homepage.", error);
+      matchUnavailable = true;
     }
   }
 
@@ -50,8 +64,23 @@ export default async function HomePage() {
 
         <section className="match-band">
           <div className="match-inner">
-            <div><div className="match-label">Match centre</div><h2 className="mt-3 font-extrabold uppercase tracking-tight">The next match</h2><p className="mt-2 text-sm text-neutral-400">Fixtures and kickoff details will be published by the club.</p></div>
-            <div className="match-placeholder"><span className="match-team">EFCC FC</span><span className="match-vs">VS</span><span className="match-team">OPPONENT</span></div>
+            <div className="match-band-heading">
+              <div className="match-label">Match centre</div>
+              <h2 className="mt-3 font-extrabold uppercase tracking-tight">
+                {matchData.live.length ? "Live from the pitch" : matchData.fixture ? "The next match" : "Matchday"}
+              </h2>
+              <p className="mt-2 text-sm text-neutral-400">
+                {matchData.live.length
+                  ? "Follow the live score and match events."
+                  : matchData.fixture?.venue ?? "Fixtures and results published by the club."}
+              </p>
+            </div>
+            <HomeMatchWidget
+              fixture={matchData.fixture}
+              result={matchData.result}
+              live={matchData.live}
+              unavailable={matchUnavailable}
+            />
           </div>
         </section>
 

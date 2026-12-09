@@ -12,10 +12,27 @@ import {
   writeActionLog,
   youtubeRequest,
 } from "../_shared/youtube.ts";
+import { associateConfirmedReplay } from "../_shared/live-archive.ts";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const categories = new Set(["training", "match_highlights"]);
 const keyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function getStreamReadiness(token: string, streamId: string) {
+  const response = await youtubeRequest(
+    token,
+    `https://www.googleapis.com/youtube/v3/liveStreams?part=status&id=${encodeURIComponent(streamId)}`,
+  );
+  const result = await response.json();
+  const stream = result.items?.[0];
+  if (!response.ok || !stream) throw new Error("YouTube stream readiness could not be verified.");
+  const streamStatus = stream.status?.streamStatus ?? "unknown";
+  const healthStatus = stream.status?.healthStatus?.status ?? "noData";
+  return {
+    streamReady: streamStatus === "active" && ["good", "ok"].includes(healthStatus),
+    streamStatus,
+    healthStatus,
+  };
+}
 
 async function getManagementToken(connection: Awaited<ReturnType<typeof getConnection>>) {
   if (!connection.management_refresh_token_ciphertext) {
@@ -34,7 +51,7 @@ Deno.serve(async request => {
   try {
     headers = { ...corsHeaders(request), "cache-control": "no-store" };
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, headers);
-    const { userId, service } = await requireStaff(request);
+    const { userId, role, service } = await requireStaff(request);
     auditService = service;
     auditUserId = userId;
     const body = await readJson(request);
@@ -45,13 +62,18 @@ Deno.serve(async request => {
       const title = typeof body.title === "string" ? body.title.trim() : "";
       const description = typeof body.description === "string" ? body.description.trim() : "";
       const startAt = typeof body.scheduledStartAt === "string" ? Date.parse(body.scheduledStartAt) : NaN;
+      const matchId = body.matchId === undefined || body.matchId === "" || body.matchId === null ? null : body.matchId;
       const visibility = body.visibility;
       const creationKey = body.creationKey;
       if (title.length < 1 || title.length > 100 || description.length > 5000 ||
         !Number.isFinite(startAt) || startAt <= Date.now() ||
+        (matchId !== null && (typeof matchId !== "string" || !uuidPattern.test(matchId))) ||
         !["private", "unlisted", "public"].includes(String(visibility)) ||
         typeof creationKey !== "string" || !keyPattern.test(creationKey)) {
         return json({ error: "Enter a valid title, future start time, description, and visibility." }, 400, headers);
+      }
+      if (role === "media_manager" && matchId !== null) {
+        return json({ error: "Your staff role cannot associate broadcasts with Match Centre records." }, 403, headers);
       }
 
       const { data: existingEvent, error: existingError } = await service.from("livestream_events")
@@ -85,12 +107,21 @@ Deno.serve(async request => {
 
       const connection = await getConnection(service);
       const token = await getManagementToken(connection);
+      if (matchId) {
+        const { data: match, error: matchError } = await service.from("matches")
+          .select("id")
+          .eq("id", matchId)
+          .maybeSingle();
+        if (matchError) throw new Error("Could not verify the selected match.");
+        if (!match) return json({ error: "The selected match no longer exists." }, 400, headers);
+      }
       const { data: event, error: createRecordError } = await service.from("livestream_events")
         .insert({
           creation_key: creationKey,
           title,
           description,
           scheduled_start_at: new Date(startAt).toISOString(),
+          match_id: matchId,
           visibility,
           cms_status: "draft",
           lifecycle_status: "creating",
@@ -166,17 +197,30 @@ Deno.serve(async request => {
       const eventId = body.eventId;
       const title = typeof body.title === "string" ? body.title.trim() : "";
       const description = typeof body.description === "string" ? body.description.trim() : "";
+      const matchId = body.matchId === undefined || body.matchId === "" || body.matchId === null ? null : body.matchId;
       if (typeof eventId !== "string" || !uuidPattern.test(eventId) ||
-        title.length < 1 || title.length > 100 || description.length > 5000) {
+        title.length < 1 || title.length > 100 || description.length > 5000 ||
+        (matchId !== null && (typeof matchId !== "string" || !uuidPattern.test(matchId)))) {
         return json({ error: "Livestream details are invalid." }, 400, headers);
       }
       const { data: event, error: readError } = await service.from("livestream_events")
-        .select("id,youtube_broadcast_id,lifecycle_status")
+        .select("id,youtube_broadcast_id,lifecycle_status,match_id")
         .eq("id", eventId)
         .maybeSingle();
       if (readError || !event?.youtube_broadcast_id) throw new Error("Livestream event not found.");
       if (event.lifecycle_status === "live" || event.lifecycle_status === "ended") {
         return json({ error: "Titles and descriptions cannot be changed while live or after the event ends." }, 409, headers);
+      }
+      if (role === "media_manager" && matchId !== event.match_id) {
+        return json({ error: "Your staff role cannot change Match Centre associations." }, 403, headers);
+      }
+      if (matchId) {
+        const { data: match, error: matchError } = await service.from("matches")
+          .select("id")
+          .eq("id", matchId)
+          .maybeSingle();
+        if (matchError) throw new Error("Could not verify the selected match.");
+        if (!match) return json({ error: "The selected match no longer exists." }, 400, headers);
       }
       const connection = await getConnection(service);
       const token = await getManagementToken(connection);
@@ -208,7 +252,7 @@ Deno.serve(async request => {
       );
       if (!updateResponse.ok) throw new Error("YouTube rejected the livestream metadata update.");
       const { error } = await service.from("livestream_events")
-        .update({ title, description, updated_by: userId })
+        .update({ title, description, match_id: matchId, updated_by: userId })
         .eq("id", eventId);
       if (error) throw new Error("Could not update the EFCC livestream record.");
       await writeActionLog(service, {
@@ -287,6 +331,83 @@ Deno.serve(async request => {
       return json({ saved: true }, 200, headers);
     }
 
+    if (action === "publishReplay" || action === "unpublishReplay") {
+      const eventId = body.eventId;
+      if (typeof eventId !== "string" || !uuidPattern.test(eventId)) {
+        return json({ error: "A valid livestream event is required." }, 400, headers);
+      }
+      const { data: event, error: eventError } = await service.from("livestream_events")
+        .select("id,lifecycle_status,replay_video_item_id")
+        .eq("id", eventId)
+        .maybeSingle();
+      if (eventError || !event || event.lifecycle_status !== "ended" || !event.replay_video_item_id) {
+        return json({ error: "Only a confirmed archive for an ended livestream can be published." }, 409, headers);
+      }
+      const { data: replay, error: replayError } = await service.from("video_library_items")
+        .select("id,youtube_video_id,thumbnail_source,thumbnail_media_id,cms_status,published_at,processing_status")
+        .eq("id", event.replay_video_item_id)
+        .maybeSingle();
+      if (replayError || !replay?.youtube_video_id) throw new Error("The confirmed archive record could not be loaded.");
+
+      if (action === "publishReplay") {
+        const connection = await getConnection(service);
+        const token = await getManagementToken(connection);
+        const response = await youtubeRequest(
+          token.token,
+          `https://www.googleapis.com/youtube/v3/videos?part=id%2Csnippet%2Cstatus%2CprocessingDetails&id=${encodeURIComponent(replay.youtube_video_id)}`,
+        );
+        const result = await response.json();
+        const item = result.items?.[0];
+        if (!response.ok || !item || item.snippet?.channelId !== env("YOUTUBE_CHANNEL_ID")) {
+          return json({ error: "The archive is not currently verifiable on the official EFCC channel." }, 409, headers);
+        }
+        const processing = item.processingDetails?.processingStatus;
+        if (processing !== "succeeded" || item.status?.privacyStatus !== "public" || item.status?.embeddable === false) {
+          return json({ error: "The archive must be processed, public, and embeddable before publication." }, 409, headers);
+        }
+        const thumbnail = [
+          item.snippet.thumbnails?.maxres?.url,
+          item.snippet.thumbnails?.standard?.url,
+          item.snippet.thumbnails?.high?.url,
+          item.snippet.thumbnails?.medium?.url,
+          item.snippet.thumbnails?.default?.url,
+        ].find((url: unknown): url is string => typeof url === "string" && url.startsWith("https://")) ?? null;
+        const keepCustomThumbnail = !thumbnail
+          && replay.thumbnail_source === "custom"
+          && Boolean(replay.thumbnail_media_id);
+        const timestamp = new Date().toISOString();
+        const { error } = await service.from("video_library_items")
+          .update({
+            title: item.snippet.title,
+            description: item.snippet.description ?? "",
+            thumbnail_url: keepCustomThumbnail ? null : thumbnail,
+            thumbnail_source: keepCustomThumbnail ? "custom" : thumbnail ? "youtube" : "none",
+            thumbnail_media_id: keepCustomThumbnail ? replay.thumbnail_media_id : null,
+            youtube_verified_at: timestamp,
+            visibility: "public",
+            processing_status: "succeeded",
+            cms_status: "published",
+            published_at: replay.cms_status === "published" ? replay.published_at ?? timestamp : timestamp,
+            updated_by: userId,
+          })
+          .eq("id", replay.id);
+        if (error) throw new Error("The replay is verified, but could not be published in the EFCC library.");
+      } else {
+        const { error } = await service.from("video_library_items")
+          .update({ cms_status: "draft", published_at: null, updated_by: userId })
+          .eq("id", replay.id);
+        if (error) throw new Error("Could not unpublish the replay from the EFCC website.");
+      }
+      await writeActionLog(service, {
+        actorId: userId,
+        action: action === "publishReplay" ? "livestream_replay_published" : "livestream_replay_unpublished",
+        targetType: "livestream",
+        targetId: replay.youtube_video_id,
+        outcome: "success",
+      });
+      return json({ saved: true }, 200, headers);
+    }
+
     if (action === "transition") {
       const eventId = body.eventId;
       const transition = body.transition;
@@ -295,7 +416,7 @@ Deno.serve(async request => {
         return json({ error: "Livestream transition is invalid." }, 400, headers);
       }
       const { data: event, error: readError } = await service.from("livestream_events")
-        .select("id,youtube_broadcast_id,lifecycle_status")
+        .select("id,youtube_broadcast_id,youtube_stream_id,lifecycle_status")
         .eq("id", eventId)
         .maybeSingle();
       if (readError || !event?.youtube_broadcast_id) throw new Error("Livestream event not found.");
@@ -303,6 +424,27 @@ Deno.serve(async request => {
       const token = await getManagementToken(connection);
       if (transition === "live" && event.lifecycle_status !== "testing") {
         return json({ error: "The broadcast must be in testing state before it can go live." }, 409, headers);
+      }
+      if (transition === "live") {
+        if (!event.youtube_stream_id) {
+          return json({ error: "The approved reusable YouTube stream is not bound to this broadcast." }, 409, headers);
+        }
+        const statusResponse = await youtubeRequest(
+          token.token,
+          `https://www.googleapis.com/youtube/v3/liveBroadcasts?part=status&id=${encodeURIComponent(event.youtube_broadcast_id)}`,
+        );
+        const statusResult = await statusResponse.json();
+        const currentBroadcast = statusResult.items?.[0];
+        if (!statusResponse.ok || currentBroadcast?.status?.lifeCycleStatus !== "testing") {
+          return json({ error: "YouTube does not confirm that this broadcast is in testing state. Refresh status before going live." }, 409, headers);
+        }
+        const readiness = await getStreamReadiness(token.token, event.youtube_stream_id);
+        if (!readiness.streamReady) {
+          return json({
+            error: `The OBS stream is not ready to go live (stream: ${readiness.streamStatus}; health: ${readiness.healthStatus}).`,
+            streamReady: false,
+          }, 409, headers);
+        }
       }
       const response = await youtubeRequest(
         token.token,
@@ -337,7 +479,7 @@ Deno.serve(async request => {
         return json({ error: "A valid livestream event is required." }, 400, headers);
       }
       const { data: event, error: readError } = await service.from("livestream_events")
-        .select("id,youtube_broadcast_id,lifecycle_status")
+        .select("id,youtube_broadcast_id,youtube_stream_id,lifecycle_status,match_id,replay_video_item_id")
         .eq("id", eventId)
         .maybeSingle();
       if (readError || !event?.youtube_broadcast_id) throw new Error("Livestream event not found.");
@@ -370,19 +512,24 @@ Deno.serve(async request => {
         targetId: event.youtube_broadcast_id, outcome: "success",
       });
 
+      let streamReady = false;
+      if (["ready", "testing", "live"].includes(mappedStatus) && event.youtube_stream_id) {
+        const readiness = await getStreamReadiness(token.token, event.youtube_stream_id);
+        streamReady = readiness.streamReady;
+      }
+      let archiveStatus: string | null = null;
       let replayVideoId: string | null = null;
       if (mappedStatus === "ended") {
-        const videoResponse = await youtubeRequest(
-          token.token,
-          `https://www.googleapis.com/youtube/v3/videos?part=id%2Csnippet%2Cstatus%2CprocessingDetails%2CcontentDetails&id=${encodeURIComponent(event.youtube_broadcast_id)}`,
-        );
-        const videoResult = await videoResponse.json();
-        const replay = videoResult.items?.[0];
-        if (videoResponse.ok && replay?.snippet?.channelId === env("YOUTUBE_CHANNEL_ID")) {
-          replayVideoId = replay.id;
-        }
+        const archive = await associateConfirmedReplay(service, userId, token.token, {
+          id: event.id,
+          youtube_broadcast_id: event.youtube_broadcast_id,
+          match_id: event.match_id,
+          replay_video_item_id: event.replay_video_item_id,
+        });
+        archiveStatus = archive.archiveStatus;
+        replayVideoId = archive.videoItemId;
       }
-      return json({ lifecycleStatus: mappedStatus, replayVideoId }, 200, headers);
+      return json({ lifecycleStatus: mappedStatus, streamReady, archiveStatus, replayVideoId }, 200, headers);
     }
 
     if (action === "reconcileCreation") {
@@ -472,12 +619,11 @@ Deno.serve(async request => {
 
     if (action === "linkReplay") {
       const eventId = body.eventId;
-      const category = body.category;
-      if (typeof eventId !== "string" || !uuidPattern.test(eventId) || !categories.has(String(category))) {
-        return json({ error: "Choose an ended event and a valid replay category." }, 400, headers);
+      if (typeof eventId !== "string" || !uuidPattern.test(eventId)) {
+        return json({ error: "Choose a valid livestream event." }, 400, headers);
       }
       const { data: event, error: readError } = await service.from("livestream_events")
-        .select("*")
+        .select("id,youtube_broadcast_id,lifecycle_status,match_id,replay_video_item_id")
         .eq("id", eventId)
         .maybeSingle();
       if (readError || !event?.youtube_broadcast_id || event.lifecycle_status !== "ended") {
@@ -485,51 +631,20 @@ Deno.serve(async request => {
       }
       const connection = await getConnection(service);
       const token = await getManagementToken(connection);
-      const response = await youtubeRequest(
-        token.token,
-        `https://www.googleapis.com/youtube/v3/videos?part=id%2Csnippet%2Cstatus%2CprocessingDetails%2CcontentDetails&id=${encodeURIComponent(event.youtube_broadcast_id)}`,
-      );
-      const result = await response.json();
-      const replay = result.items?.[0];
-      if (!response.ok || !replay || replay.snippet?.channelId !== env("YOUTUBE_CHANNEL_ID")) {
-        return json({ error: "The completed replay is not yet available on the official EFCC channel." }, 409, headers);
+      const archive = await associateConfirmedReplay(service, userId, token.token, {
+        id: event.id,
+        youtube_broadcast_id: event.youtube_broadcast_id,
+        match_id: event.match_id,
+        replay_video_item_id: event.replay_video_item_id,
+      });
+      if (archive.archiveStatus === "unavailable") {
+        return json({ error: "YouTube has not made the completed archive available yet." }, 409, headers);
       }
-      const { data: existingVideo, error: existingVideoError } = await service.from("video_library_items")
-        .select("id,youtube_video_id")
-        .eq("youtube_video_id", replay.id)
-        .maybeSingle();
-      if (existingVideoError) throw new Error("Could not check for an existing replay record.");
-      let item = existingVideo;
-      if (!item) {
-        const { data: inserted, error: saveVideoError } = await service.from("video_library_items")
-          .insert({
-          youtube_video_id: replay.id,
-          youtube_channel_id: replay.snippet.channelId,
-          category,
-          title: replay.snippet.title,
-          description: replay.snippet.description ?? "",
-          thumbnail_url: replay.snippet.thumbnails?.high?.url ?? replay.snippet.thumbnails?.default?.url ?? null,
-          visibility: replay.status?.privacyStatus ?? "private",
-          cms_status: "draft",
-          published_at: null,
-          processing_status: replay.processingDetails?.processingStatus === "succeeded" ? "succeeded" : "processing",
-          uploaded_by: userId,
-          updated_by: userId,
-          })
-          .select("id,youtube_video_id")
-          .single();
-        if (saveVideoError || !inserted) throw new Error("Could not save the replay video metadata.");
-        item = inserted;
-      }
-      const { error } = await service.from("livestream_events")
-        .update({ replay_video_item_id: item.id, updated_by: userId })
-        .eq("id", eventId);
-      if (error) throw new Error("Could not link the replay to its livestream.");
       await writeActionLog(service, {
         actorId: userId, action: "livestream_replay_linked", targetType: "livestream",
         targetId: event.youtube_broadcast_id, outcome: "success",
       });
-      return json({ videoItemId: item.id, youtubeVideoId: item.youtube_video_id }, 200, headers);
+      return json(archive, 200, headers);
     }
 
     return json({ error: "Unsupported livestream action." }, 400, headers);

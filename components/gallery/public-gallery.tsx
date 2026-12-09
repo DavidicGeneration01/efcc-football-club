@@ -46,18 +46,6 @@ export async function PublicGallery() {
   type GalleryItem = (typeof result.data)[number] & { asset_url: string };
   const items = result.data.filter((item): item is GalleryItem => Boolean(item.asset_url));
 
-  if (!items.length) {
-    return (
-      <div className="section-content border border-dashed border-neutral-300 bg-neutral-50 p-8 md:p-14">
-        <p className="text-xs font-bold tracking-[.18em] text-[#da291c]">PHOTO GALLERY</p>
-        <h2 className="mt-4 uppercase">No published images yet</h2>
-        <p className="mt-3 max-w-2xl text-sm leading-7 text-neutral-600">
-          Club photography will appear here after it has been published by an authorized EFCC staff member.
-        </p>
-      </div>
-    );
-  }
-
   const categories = new Map<string, GalleryItem[]>();
   for (const item of items) {
     const category = item.category || "General Club Photography";
@@ -67,9 +55,11 @@ export async function PublicGallery() {
   }
 
   const orderedCategories = [
+    "Training",
+    "Matchday",
     ...MEDIA_CATEGORIES.filter(category => categories.has(category)),
     ...Array.from(categories.keys()).filter(category => !MEDIA_CATEGORIES.some(known => known === category))
-  ];
+  ].filter((category, index, list) => list.indexOf(category) === index);
 
   return (
     <div className="section-content space-y-12">
@@ -77,12 +67,13 @@ export async function PublicGallery() {
         <section key={category} aria-labelledby={`gallery-${category.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`}>
           <h2
             id={`gallery-${category.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`}
-            className="mb-5 text-2xl font-extrabold uppercase tracking-tight"
+            className="mb-5 scroll-mt-24 text-2xl font-extrabold uppercase tracking-tight"
           >
-            {category}
+            {category === "Training" ? "Training Photos" : category === "Matchday" ? "Match Day Photos" : category}
           </h2>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {categories.get(category)?.map(item => (
+          {categories.get(category)?.length ? (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {categories.get(category)?.map(item => (
               <article key={item.id} className="overflow-hidden border border-neutral-200 bg-white">
                 <div className="relative aspect-[4/3] bg-neutral-100">
                   <Image
@@ -102,8 +93,13 @@ export async function PublicGallery() {
                   ) : null}
                 </div>
               </article>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="border border-dashed border-neutral-300 bg-neutral-50 p-6 text-sm text-neutral-600">
+              No published {category === "Training" ? "training photos" : category === "Matchday" ? "match day photos" : "photos"} are available.
+            </p>
+          )}
         </section>
       ))}
     </div>

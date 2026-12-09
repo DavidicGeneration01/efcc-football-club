@@ -28,11 +28,31 @@ export async function GET(
       headers: { "Cache-Control": "no-store" }
     });
   }
-  if (!media?.storage_path) return new Response("Not found", { status: 404 });
+  let storagePath = media?.storage_path ?? null;
+  let storageBucket = bucket;
+  if (!storagePath) {
+    const { data: temporaryCrest, error: crestError } = await supabase
+      .from("media_items")
+      .select("storage_path")
+      .eq("id", id)
+      .eq("media_type", "image")
+      .eq("usage_scope", "opponent_match_crest")
+      .maybeSingle();
+    if (crestError) {
+      console.error("Could not verify an active temporary match crest.", crestError);
+      return new Response("Media is temporarily unavailable", {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+    storagePath = temporaryCrest?.storage_path ?? null;
+    storageBucket = "efcc-temporary-match-media";
+  }
+  if (!storagePath) return new Response("Not found", { status: 404 });
 
   const { data: signedUrl, error: storageError } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(decodeURIComponent(media.storage_path), 120);
+    .from(storageBucket)
+    .createSignedUrl(decodeURIComponent(storagePath), 120);
 
   if (storageError) {
     console.error("Could not create a published media delivery URL.", storageError);

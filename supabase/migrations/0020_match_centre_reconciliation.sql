@@ -338,6 +338,26 @@ begin
     raise exception '0020 preflight: existing match data violates a Match Centre publication or score constraint';
   end if;
 
+  if exists (
+    select 1
+    from public.matches
+    where home_team_id is not null
+      and away_team_id is not null
+      and (
+        home_away is null
+        or home_score is distinct from case
+          when home_away = 'home' then efcc_score
+          when home_away = 'away' then opponent_score
+        end
+        or away_score is distinct from case
+          when home_away = 'home' then opponent_score
+          when home_away = 'away' then efcc_score
+        end
+      )
+  ) then
+    raise exception '0020 preflight: existing team-linked match scores do not match the EFCC home/away orientation';
+  end if;
+
   if (select count(*) from public.matches where featured_fixture) > 1
     or (select count(*) from public.matches where featured_result) > 1 then
     raise exception '0020 preflight: multiple featured fixtures or results prevent creation of the unique indexes';

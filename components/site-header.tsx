@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { StoreHeaderActions } from "@/components/store/header-actions";
 
 const links = [
   ["ABOUT", "/club"],
@@ -8,7 +9,6 @@ const links = [
   ["BLOG", "/news"],
   ["MEDIA", "/media"],
   ["HONOURS", "/honours"],
-  ["STORE", "/shop"],
   ["CONTACT", "/contact"]
 ];
 
@@ -24,7 +24,9 @@ export function SiteHeader() {
         <nav className="main-nav" aria-label="Main navigation">
           {links.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
         </nav>
-        <Link href="/shop" className="header-cta">Official Store ↗</Link>
+        <div className="header-actions">
+          <StoreHeaderActions />
+        </div>
         <details className="mobile-menu">
           <summary aria-label="Open navigation menu">MENU +</summary>
           <nav className="mobile-menu-panel" aria-label="Mobile navigation">

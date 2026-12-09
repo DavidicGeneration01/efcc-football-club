@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { buildCorsHeaders } from "./cors.ts";
 
 export const uploadScope = "https://www.googleapis.com/auth/youtube.upload";
 export const managementScope = "https://www.googleapis.com/auth/youtube.force-ssl";
@@ -25,17 +26,12 @@ export function json(data: unknown, status = 200, headers: HeadersInit = {}): Re
 }
 
 export function corsHeaders(request: Request): HeadersInit {
-  const origin = request.headers.get("origin");
-  const allowedOrigin = env("EFCC_SITE_URL").replace(/\/$/, "");
-  if (origin && origin !== allowedOrigin) throw new Error("Origin is not allowed.");
-  return {
-    "access-control-allow-origin": allowedOrigin,
-    "access-control-allow-headers": "authorization, apikey, content-type, x-client-info",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-max-age": "600",
-    "vary": "Origin",
-    "cache-control": "no-store",
-  };
+  const primaryOrigin = env("EFCC_SITE_URL");
+  const additionalOrigins = (Deno.env.get("EFCC_ALLOWED_ORIGINS") ?? "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean)
+  return buildCorsHeaders(request.headers.get("origin"), primaryOrigin, additionalOrigins);
 }
 
 export function handleOptions(request: Request): Response | null {
@@ -209,10 +205,21 @@ export async function youtubeRequest(
 
 export function errorResponse(error: unknown, headers: HeadersInit = {}): Response {
   const message = error instanceof Error ? error.message : "The request could not be completed.";
-  const status = message.includes("Authentication") ? 401
+  const isConfigurationError = message.startsWith("Missing required function secret:")
+    || message.includes("must be base64-encoded 32-byte key material");
+  const status = isConfigurationError ? 500
+    : message.includes("Authentication") ? 401
     : message.includes("restricted") || message.includes("Origin") ? 403
     : message.includes("required") || message.includes("invalid") ? 400
     : 500;
+  if (status >= 500) {
+    console.error("YouTube Edge Function request failed.", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return json({
+      error: "The YouTube management service encountered an error. Please try again.",
+    }, status, headers);
+  }
   return json({ error: message }, status, headers);
 }
 

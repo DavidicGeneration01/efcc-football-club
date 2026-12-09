@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Manrope } from "next/font/google";
+import { CookieConsent } from "@/components/privacy/cookie-consent";
+import { NewsletterPrompt } from "@/components/newsletter/newsletter-prompt";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
 
@@ -19,7 +21,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={manrope.variable}>{children}</body>
+      <body className={manrope.variable}>
+        {children}
+        <CookieConsent />
+        <NewsletterPrompt />
+      </body>
     </html>
   );
 }

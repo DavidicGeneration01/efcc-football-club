@@ -12,8 +12,8 @@ const sections = [
   {
     title: "Information handled by the website",
     paragraphs: [
-      "The public website presents club pages, published news and editorial content, player and staff profiles, and media. The application does not currently provide a public contact form or visitor account registration.",
-      "When authorised staff use the administration area, the application uses Supabase Authentication to verify their sign-in and session. The application also checks staff roles before allowing access to protected administration features."
+      "The public website presents club pages, published news and editorial content, player and staff profiles, and media. Visitors may create a customer account for future store use and may separately opt in to email updates through the newsletter form.",
+      "Customer accounts use Supabase Authentication. Staff permissions are checked separately before access to protected administration features; a customer account alone does not grant staff access."
     ]
   },
   {
@@ -26,8 +26,21 @@ const sections = [
   {
     title: "Cookies and session technology",
     paragraphs: [
-      "The server-side Supabase integration uses browser cookies to maintain and refresh staff authentication sessions in the administration area. These session cookies support the requested sign-in functionality.",
-      "The application source does not configure an analytics service, advertising cookies or a cookie-consent tool. This description should be reviewed against the final hosting and deployment configuration."
+      "Supabase Authentication uses necessary browser cookies to maintain and refresh signed-in sessions. The cookie preference choice is stored in this browser so it can be changed later.",
+      "Optional analytics and marketing categories are off unless a visitor opts in. No analytics or advertising scripts are currently configured in the application. Newsletter signup is a separate choice and does not change cookie preferences."
+    ]
+  },
+  {
+    title: "Newsletter",
+    paragraphs: [
+      "Submitting the newsletter form is a separate, explicit opt-in. The normalized email address and consent time are stored in the website database; subscriber records are not publicly readable.",
+      "Email delivery and subscription-management tooling are not configured yet. A signup records the visitor's request, but the website cannot currently send newsletter messages."
+    ]
+  },
+  {
+    title: "Customer accounts and store",
+    paragraphs: [
+      "Customer account details are handled by Supabase Authentication. The customer account area can display orders only when an order is linked to the signed-in customer. The official store catalogue, checkout and payment processing are not currently available, and no purchase can be made through the website."
     ]
   },
   {
@@ -66,7 +79,7 @@ export default function PrivacyPolicyPage() {
             <p className="text-xs font-bold tracking-[.2em] text-[#ffaaa1]">WEBSITE INFORMATION</p>
             <h1 className="mt-5 uppercase leading-none">Privacy policy</h1>
             <p className="mt-6 max-w-2xl text-base leading-7 text-neutral-300">
-              Information about the services and session technology used by this website.
+              Information about account sessions, cookie choices and optional email signup on this website.
             </p>
           </div>
         </section>
