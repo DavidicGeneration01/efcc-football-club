@@ -74,7 +74,7 @@ export default async function MatchDetailsPage({
           {data.competition?.season ? <p className="match-detail-season">{data.competition.season}</p> : null}
           <div className="match-detail-scoreboard">
             <div className="match-detail-team">
-              <Image src="/image/club/efcc-logo.png" alt="EFCC Football Club crest" width={88} height={88} className="match-detail-crest" />
+              <Image src="/image/club/efcc-logo.webp.webp" alt="EFCC Football Club crest" width={88} height={88} className="match-detail-crest" />
               <span>EFCC FC</span>
               <small>{match.home_away === "home" ? "Home" : "Away"}</small>
             </div>

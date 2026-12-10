@@ -4,7 +4,9 @@ import {
   encryptSecret,
   env,
   handleOptions,
+  hasRequiredScopes,
   mediaRoles,
+  parseGrantedScopes,
   sha256,
   youtubeScopes,
   writeActionLog,
@@ -77,8 +79,8 @@ Deno.serve(async request => {
       throw new Error("Google authorization code exchange failed.");
     }
 
-    const scopeList = typeof tokenData.scope === "string" ? tokenData.scope.split(" ") : [];
-    if (!youtubeScopes[purpose].every(scope => scopeList.includes(scope))) {
+    const scopeList = parseGrantedScopes(tokenData.scope);
+    if (!hasRequiredScopes(scopeList, youtubeScopes[purpose])) {
       throw new Error("Google did not grant all permissions required for this connection.");
     }
     if (purpose === "upload" && scopeList.some(scope =>

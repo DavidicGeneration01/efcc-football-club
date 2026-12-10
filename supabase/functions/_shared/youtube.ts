@@ -1,13 +1,19 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildCorsHeaders } from "./cors.ts";
+import {
+  hasRequiredScopes,
+  managementScope,
+  parseGrantedScopes,
+  uploadScope,
+} from "./oauth-scopes.ts";
 
-export const uploadScope = "https://www.googleapis.com/auth/youtube.upload";
-export const managementScope = "https://www.googleapis.com/auth/youtube.force-ssl";
-const openIdScopes = ["openid", "email"];
-export const youtubeScopes = {
-  upload: [uploadScope, ...openIdScopes],
-  management: [managementScope, ...openIdScopes],
-} as const;
+export {
+  uploadScope,
+  managementScope,
+  youtubeScopes,
+  parseGrantedScopes,
+  hasRequiredScopes,
+} from "./oauth-scopes.ts";
 export const mediaRoles = ["super_admin", "admin", "media_manager"];
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -177,8 +183,8 @@ export async function accessToken(
     throw new Error("Google access could not be refreshed; reconnect the channel.");
   }
   if (typeof result.scope === "string") {
-    const granted = result.scope.split(" ");
-    if (!scopes.every(scope => granted.includes(scope))) {
+    const granted = parseGrantedScopes(result.scope);
+    if (!hasRequiredScopes(granted, scopes)) {
       throw new Error("The channel connection is missing a required YouTube permission.");
     }
     if (scopes.includes(uploadScope) && granted.some(scope =>
@@ -207,9 +213,12 @@ export function errorResponse(error: unknown, headers: HeadersInit = {}): Respon
   const message = error instanceof Error ? error.message : "The request could not be completed.";
   const isConfigurationError = message.startsWith("Missing required function secret:")
     || message.includes("must be base64-encoded 32-byte key material");
+  const isChannelConnectionError = message.includes("channel is not connected")
+    || message.includes("channel-management connection is unavailable");
   const status = isConfigurationError ? 500
     : message.includes("Authentication") ? 401
     : message.includes("restricted") || message.includes("Origin") ? 403
+    : isChannelConnectionError ? 409
     : message.includes("required") || message.includes("invalid") ? 400
     : 500;
   if (status >= 500) {

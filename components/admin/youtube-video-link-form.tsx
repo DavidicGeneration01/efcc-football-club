@@ -257,7 +257,7 @@ export function YoutubeVideoLinkForm({
           className="border border-neutral-300 px-3 py-2 text-sm font-normal"
         />
       </label>
-      <button type="button" disabled={busy || !currentVideoId} onClick={() => void verify()} className="w-fit border border-neutral-300 px-3 py-2 text-xs font-bold uppercase disabled:opacity-50">
+      <button type="button" disabled={busy} onClick={() => void verify()} className="w-fit border border-neutral-300 px-3 py-2 text-xs font-bold uppercase disabled:opacity-50">
         {busy ? "Verifying…" : "Verify YouTube link"}
       </button>
 

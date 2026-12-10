@@ -28,7 +28,7 @@ export default async function AdminMatchPreviewPage({
         <h1 className="sr-only">Preview: EFCC FC vs {match.opponent}</h1>
         <div className="match-detail-scoreboard">
           <div className="match-detail-team">
-            <Image src="/image/club/efcc-logo.png" alt="EFCC Football Club crest" width={76} height={76} className="match-detail-crest" />
+            <Image src="/image/club/efcc-logo.webp.webp" alt="EFCC Football Club crest" width={76} height={76} className="match-detail-crest" />
             <span>EFCC FC</span>
             <small>{match.home_away === "away" ? "Away" : "Home"}</small>
           </div>

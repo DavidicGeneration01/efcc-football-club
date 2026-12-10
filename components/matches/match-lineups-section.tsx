@@ -217,7 +217,7 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
   const home: TeamDisplay = {
     name: homeIsEfcc === true ? "EFCC FC" : homeIsEfcc === false ? match.opponent : "Home team",
     logo: homeIsEfcc === true
-      ? "/image/club/efcc-logo.png"
+      ? "/image/club/efcc-logo.webp.webp"
       : homeIsEfcc === false && match.opponent_crest_media_id
         ? `/api/media/${match.opponent_crest_media_id}`
         : result.home?.logo ?? null,
@@ -227,7 +227,7 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
   const away: TeamDisplay = {
     name: awayIsEfcc === true ? "EFCC FC" : awayIsEfcc === false ? match.opponent : "Away team",
     logo: awayIsEfcc === true
-      ? "/image/club/efcc-logo.png"
+      ? "/image/club/efcc-logo.webp.webp"
       : awayIsEfcc === false && match.opponent_crest_media_id
         ? `/api/media/${match.opponent_crest_media_id}`
         : result.away?.logo ?? null,

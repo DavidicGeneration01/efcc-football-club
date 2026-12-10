@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { MatchRecord } from "@/lib/matches/types";
 import { KickoffCountdown } from "@/components/matches/kickoff-countdown";
 
-const efccCrest = "/image/club/efcc-logo.png";
+const efccCrest = "/image/club/efcc-logo.webp.webp";
 
 function formatKickoff(value: string | null) {
   if (!value) return "Date and kickoff to be confirmed";

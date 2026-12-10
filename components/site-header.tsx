@@ -18,7 +18,7 @@ export function SiteHeader() {
       <div className="topline"><div className="mx-auto max-w-[1440px] px-7 py-2">OFFICIAL WEBSITE · GARKI AREA 3, ABUJA, NIGERIA</div></div>
       <div className="header-inner">
         <Link href="/" className="brand" aria-label="EFCC Football Club home">
-          <Image src="/image/club/efcc-logo.png" alt="" width={118} height={131} priority className="brand-logo" />
+          <Image src="/image/club/efcc-logo.webp.webp" alt="" width={118} height={131} priority className="brand-logo" />
           <span><span className="brand-name block">EFCC FOOTBALL CLUB</span><span className="brand-location block">Abuja · Nigeria</span></span>
         </Link>
         <nav className="main-nav" aria-label="Main navigation">

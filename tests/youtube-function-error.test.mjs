@@ -30,6 +30,19 @@ test("preserves application validation details for invalid links", async () => {
   assert.equal(await getFunctionErrorMessage({ name: "FunctionsHttpError", context: response }), "Enter a valid YouTube video URL.");
 });
 
+test("preserves a channel-connection detail for conflict responses", async () => {
+  const response = new Response(JSON.stringify({
+    error: "The official EFCC YouTube channel is not connected.",
+  }), {
+    status: 409,
+    headers: { "content-type": "application/json" },
+  });
+  assert.equal(
+    await getFunctionErrorMessage({ name: "FunctionsHttpError", context: response }),
+    "The official EFCC YouTube channel is not connected.",
+  );
+});
+
 test("does not render internal server response details", async () => {
   const response = new Response(JSON.stringify({ error: "database password and stack trace" }), {
     status: 500,

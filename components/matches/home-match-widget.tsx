@@ -23,7 +23,7 @@ function WidgetCard({ match, type }: { match: MatchRecord; type: "fixture" | "re
         {match.status === "live" || match.status === "half_time" ? <i aria-hidden>LIVE</i> : null}
       </span>
       <span className="home-match-card-teams">
-        <span><Image src="/image/club/efcc-logo.png" alt="" width={32} height={36} />EFCC FC</span>
+        <span><Image src="/image/club/efcc-logo.webp.webp" alt="" width={32} height={36} />EFCC FC</span>
         <b>{type === "result" ? `${match.efcc_score ?? "—"} – ${match.opponent_score ?? "—"}` : "VS"}</b>
         <span>{match.opponent_crest_media_id ? <Image src={`/api/media/${match.opponent_crest_media_id}`} alt="" width={32} height={36} unoptimized /> : <i className="home-match-crest-fallback" aria-hidden>{match.opponent.slice(0, 1)}</i>}{match.opponent}</span>
       </span>
