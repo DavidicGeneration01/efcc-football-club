@@ -135,12 +135,6 @@ export function MatchEditorForm({
               </span>
             </label>
           ) : null}
-          <label className={labelClass}>EFCC formation
-            <input name="efcc_formation" maxLength={32} placeholder="Only enter when verified" defaultValue={match?.efcc_formation ?? ""} className={fieldClass} />
-          </label>
-          <label className={labelClass}>Opponent formation
-            <input name="opponent_formation" maxLength={32} placeholder="Only enter when verified" defaultValue={match?.opponent_formation ?? ""} className={fieldClass} />
-          </label>
           <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 sm:col-span-2">Match summary
             <textarea name="match_summary" rows={3} maxLength={5000} defaultValue={match?.match_summary ?? ""} className={`${fieldClass} resize-y leading-6`} />
           </label>

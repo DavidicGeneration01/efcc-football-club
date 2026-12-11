@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useActionState, useEffect, useState, type FormEvent } from "react";
+import { useActionState, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   deleteClubMilestoneAction,
@@ -51,11 +51,7 @@ export function ClubMilestoneForm({
   const [dateLabel, setDateLabel] = useState(milestone?.date_label ?? "");
   const [description, setDescription] = useState(milestone?.description ?? "");
   const [displayOrder, setDisplayOrder] = useState(String(milestone?.display_order ?? 0));
-  const [images, setImages] = useState<ClubHistoryMedia[]>(milestone?.images ?? []);
-
-  useEffect(() => {
-    setImages(milestone?.images ?? []);
-  }, [milestone?.images]);
+  const [images] = useState<ClubHistoryMedia[]>(milestone?.images ?? []);
 
   function trackIntent(event: FormEvent<HTMLFormElement>) {
     const submitter = (event.nativeEvent as SubmitEvent).submitter;

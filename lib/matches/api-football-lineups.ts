@@ -104,13 +104,13 @@ function positionPlayers(
       .sort((a, b) => a.column - b.column);
     const columnIndex = rowPlayers.findIndex(coordinate => coordinate.column === grid.column);
     const horizontalProgress = rowPlayers.length < 2 ? 0.5 : columnIndex / (rowPlayers.length - 1);
-    const verticalProgress = rows.length < 2 ? 0.5 : rowIndex / (rows.length - 1);
+    const depthProgress = rows.length < 2 ? 0.5 : rowIndex / (rows.length - 1);
     return {
       ...player,
-      leftPercent: 14 + horizontalProgress * 72,
-      topPercent: isHome
-        ? 7 + verticalProgress * 39
-        : 93 - verticalProgress * 39,
+      leftPercent: isHome
+        ? 7 + depthProgress * 39
+        : 93 - depthProgress * 39,
+      topPercent: 22 + horizontalProgress * 56,
     };
   });
 }

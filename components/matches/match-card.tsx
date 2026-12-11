@@ -1,20 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { MatchRecord } from "@/lib/matches/types";
+import { formatMatchKickoff } from "@/lib/matches/format";
 import { KickoffCountdown } from "@/components/matches/kickoff-countdown";
 
 const efccCrest = "/image/club/efcc-logo.webp.webp";
-
-function formatKickoff(value: string | null) {
-  if (!value) return "Date and kickoff to be confirmed";
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "Date and kickoff to be confirmed";
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Africa/Lagos",
-  }).format(date);
-}
 
 function statusLabel(status: MatchRecord["status"]) {
   return status.replace("_", " ");
@@ -66,7 +56,7 @@ export function MatchCard({
         </div>
       </div>
       <div className="match-card-meta">
-        <time dateTime={match.kickoff_at ?? undefined}>{formatKickoff(match.kickoff_at)}</time>
+        <time dateTime={match.kickoff_at ?? undefined}>{formatMatchKickoff(match.kickoff_at)}</time>
         {match.venue ? <span>{match.venue}</span> : null}
         {match.status === "upcoming" && match.kickoff_at ? <KickoffCountdown kickoffAt={match.kickoff_at} /> : null}
       </div>

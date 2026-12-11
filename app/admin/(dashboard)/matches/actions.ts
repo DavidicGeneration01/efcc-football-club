@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { newsStaffRoles, requireStaffRole } from "@/lib/auth/require-staff-role";
 import type { MatchCreateActionState } from "@/lib/matches/create-action-state";
+import type { LineupSaveActionState } from "@/lib/matches/lineup-action-state";
+import { parseLineupPayload } from "@/lib/matches/lineup-validation";
 import {
   getSafeMatchLogCode,
   matchErrorUrl,
@@ -315,7 +317,7 @@ export async function saveMatchAction(formData: FormData) {
 
   const { data: existing, error: existingError } = await supabase
     .from("matches")
-    .select("published_at,status,efcc_score,opponent_score,home_team_id,away_team_id")
+    .select("published_at,status,efcc_score,opponent_score,home_team_id,away_team_id,efcc_formation,opponent_formation")
     .eq("id", idValue)
     .maybeSingle();
   if (existingError || !existing) {
@@ -355,8 +357,8 @@ export async function saveMatchAction(formData: FormData) {
     match_report: input.matchReport || null,
     opponent_crest_media_id: input.opponentCrestMediaId,
     highlight_video_item_id: input.highlightVideoItemId,
-    efcc_formation: input.efccFormation,
-    opponent_formation: input.opponentFormation,
+    efcc_formation: formData.has("efcc_formation") ? input.efccFormation : existing.efcc_formation,
+    opponent_formation: formData.has("opponent_formation") ? input.opponentFormation : existing.opponent_formation,
     publication_status: input.publicationStatus,
     scheduled_publish_at: input.scheduledPublishAt,
     published: input.publicationStatus === "published",
@@ -665,6 +667,138 @@ export async function removeMatchLineupPlayerAction(formData: FormData) {
   }
   refreshMatchPages(matchId);
   redirect(`/admin/matches/${matchId}?notice=lineup`);
+}
+
+export async function saveMatchLineupsAction(
+  _previousState: LineupSaveActionState,
+  formData: FormData,
+): Promise<LineupSaveActionState> {
+  await requireStaffRole(newsStaffRoles, "/admin");
+  const matchId = formData.get("match_id");
+  const opponentName = formData.get("opponent_name");
+  const efccCoach = formData.get("efcc_coach");
+  const opponentCoach = formData.get("opponent_coach");
+  const efccFormation = formData.get("efcc_formation");
+  const opponentFormation = formData.get("opponent_formation");
+  const lineupsJson = formData.get("lineups");
+  if (!validId(matchId)
+    || typeof opponentName !== "string"
+    || opponentName.trim().length < 1
+    || opponentName.length > 160
+    || typeof efccCoach !== "string"
+    || efccCoach.length > 160
+    || typeof opponentCoach !== "string"
+    || opponentCoach.length > 160
+    || typeof efccFormation !== "string"
+    || typeof opponentFormation !== "string"
+    || typeof lineupsJson !== "string") {
+    return { status: "error", message: "Review the lineup fields and try again." };
+  }
+
+  let lineupsValue: unknown;
+  try {
+    lineupsValue = JSON.parse(lineupsJson);
+  } catch {
+    return { status: "error", message: "Lineup data is invalid." };
+  }
+
+  const supabase = await createClient();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) {
+    logMatchFailure("Could not verify staff member while saving match lineups.", userError);
+    return { status: "error", message: "Your staff session could not be verified." };
+  }
+  const { data: existingMatch, error: matchError } = await supabase
+    .from("matches")
+    .select("opponent_crest_media_id")
+    .eq("id", matchId)
+    .maybeSingle();
+  if (matchError || !existingMatch) {
+    logMatchFailure("Could not load match before saving lineups.", matchError);
+    return { status: "error", message: "Unable to save the lineup. Please try again." };
+  }
+  const { data: players, error: playersError } = await supabase
+    .from("players")
+    .select("id")
+    .eq("publication_status", "published")
+    .is("archived_at", null);
+  if (playersError) {
+    logMatchFailure("Could not load EFCC players before saving lineups.", playersError);
+    return { status: "error", message: "Unable to validate EFCC players. Please try again." };
+  }
+  const parsed = parseLineupPayload(
+    lineupsValue,
+    new Set((players ?? []).map(player => player.id)),
+    { efcc: efccFormation, opponent: opponentFormation },
+  );
+  if (!parsed.success) return { status: "error", message: parsed.message };
+
+  const crestEntry = formData.get("opponent_crest_file");
+  const removeCrest = formData.get("remove_opponent_crest") === "true";
+  const crestFile = crestEntry instanceof File && crestEntry.size > 0 ? crestEntry : null;
+  if (removeCrest && crestFile) {
+    return { status: "error", message: "Choose either a replacement crest or removal, not both." };
+  }
+  if (crestFile) {
+    const fileError = validateOpponentCrestFile(crestFile);
+    if (fileError) return { status: "error", message: fileError };
+    const signature = new Uint8Array(await crestFile.slice(0, 12).arrayBuffer());
+    if (!hasValidOpponentCrestSignature(crestFile.type, signature)) {
+      return { status: "error", message: "The selected file does not match its image format." };
+    }
+  }
+
+  let uploadedCrest: UploadedOpponentCrest | null = null;
+  if (crestFile) {
+    uploadedCrest = await uploadOpponentCrest(supabase, crestFile, userData.user.id);
+    if (!uploadedCrest) {
+      return { status: "error", message: "The opponent crest could not be uploaded. Please try again." };
+    }
+  }
+  const crestMediaId = removeCrest
+    ? null
+    : uploadedCrest?.id ?? existingMatch.opponent_crest_media_id;
+
+  const { error } = await supabase.rpc("replace_match_lineups", {
+    p_match_id: matchId,
+    p_lineups: parsed.data,
+    p_opponent_name: opponentName.trim(),
+    p_efcc_coach: efccCoach.trim() || null,
+    p_opponent_coach: opponentCoach.trim() || null,
+    p_efcc_formation: efccFormation.trim(),
+    p_opponent_formation: opponentFormation.trim(),
+    p_opponent_crest_media_id: crestMediaId,
+  });
+  if (error) {
+    if (uploadedCrest) {
+      await cleanupUnattachedOpponentCrest(supabase, uploadedCrest, userData.user.id);
+    }
+    logMatchFailure("Could not save match lineups.", error);
+    return { status: "error", message: "Unable to save the lineup. Please try again." };
+  }
+
+  if ((uploadedCrest || removeCrest)
+    && existingMatch.opponent_crest_media_id
+    && existingMatch.opponent_crest_media_id !== crestMediaId) {
+    const { data: oldMedia, error: oldMediaError } = await supabase
+      .from("media_items")
+      .select("id,storage_path,uploaded_by,usage_scope")
+      .eq("id", existingMatch.opponent_crest_media_id)
+      .maybeSingle();
+    if (oldMediaError) {
+      logMatchFailure("Could not load the old opponent crest for cleanup.", oldMediaError);
+    } else if (oldMedia?.usage_scope === "opponent_match_crest"
+      && oldMedia.storage_path
+      && oldMedia.uploaded_by) {
+      await cleanupUnattachedOpponentCrest(supabase, {
+        id: oldMedia.id,
+        storagePath: oldMedia.storage_path,
+      }, oldMedia.uploaded_by);
+    }
+  }
+
+  refreshMatchPages(matchId);
+  return { status: "success", message: "Match lineup saved." };
 }
 
 export async function saveMatchStatisticsAction(formData: FormData) {

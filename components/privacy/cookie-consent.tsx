@@ -35,15 +35,17 @@ export function CookieConsent() {
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
         if (isConsent(parsed)) {
-          setConsent(parsed);
-          setAnalytics(parsed.analytics);
-          setMarketing(parsed.marketing);
+          queueMicrotask(() => {
+            setConsent(parsed);
+            setAnalytics(parsed.analytics);
+            setMarketing(parsed.marketing);
+          });
         }
       }
     } catch (error) {
       console.warn("Could not read EFCC cookie preferences.", error);
     }
-    setReady(true);
+    queueMicrotask(() => setReady(true));
 
     const openFromLink = () => {
       if (window.location.hash === "#cookie-settings") {

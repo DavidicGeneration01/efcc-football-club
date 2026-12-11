@@ -23,19 +23,21 @@ export function MediaUploadForm() {
   useEffect(() => {
     if (state.status === "success") {
       formRef.current?.reset();
-      setFile(null);
-      setStatus("published");
+      queueMicrotask(() => {
+        setFile(null);
+        setStatus("published");
+      });
     }
   }, [state]);
 
   useEffect(() => {
     if (!file) {
-      setPreviewUrl("");
+      queueMicrotask(() => setPreviewUrl(""));
       return;
     }
 
     const objectUrl = URL.createObjectURL(file);
-    setPreviewUrl(objectUrl);
+    queueMicrotask(() => setPreviewUrl(objectUrl));
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 

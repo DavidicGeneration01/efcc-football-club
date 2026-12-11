@@ -17,6 +17,7 @@ const matchFields = [
   "id", "opponent", "competition", "competition_id", "venue", "kickoff_at",
   "home_team_id", "away_team_id", "api_football_fixture_id",
   "api_football_home_team_id", "api_football_away_team_id",
+  "efcc_coach_name", "opponent_coach_name",
   "home_away", "efcc_score", "opponent_score", "status", "match_report",
   "match_summary", "opponent_crest_media_id", "highlight_video_item_id",
   "efcc_formation", "opponent_formation", "featured_fixture", "featured_result",
@@ -26,6 +27,7 @@ const matchFields = [
 const publicMatchFields = [
   "id", "opponent", "competition", "competition_id", "venue", "kickoff_at",
   "api_football_fixture_id", "api_football_home_team_id", "api_football_away_team_id",
+  "efcc_coach_name", "opponent_coach_name",
   "home_away", "efcc_score", "opponent_score", "status", "match_report",
   "match_summary", "opponent_crest_media_id", "highlight_video_item_id",
   "efcc_formation", "opponent_formation", "featured_fixture", "featured_result",
@@ -40,6 +42,7 @@ const eventFields = [
 const lineupFields = [
   "id", "match_id", "team_side", "player_id", "player_name", "shirt_number",
   "position", "is_starter", "is_captain", "display_order",
+  "grid_position",
 ].join(",");
 
 const statisticFields = [
@@ -62,7 +65,7 @@ export class MatchQueryError extends Error {
   }
 }
 
-function isPublicAtThisTime(match: MatchRecord, now = Date.now()) {
+export function isPublicAtThisTime(match: MatchRecord, now = Date.now()) {
   if (match.publication_status === "published") {
     return match.published !== false && Boolean(match.published_at) && Date.parse(match.published_at!) <= now;
   }

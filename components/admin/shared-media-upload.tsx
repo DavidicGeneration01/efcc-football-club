@@ -51,11 +51,11 @@ export function SharedMediaUpload({
 
   useEffect(() => {
     if (!file) {
-      setPreviewUrl("");
+      queueMicrotask(() => setPreviewUrl(""));
       return;
     }
     const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
+    queueMicrotask(() => setPreviewUrl(url));
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
@@ -65,16 +65,22 @@ export function SharedMediaUpload({
 
   useEffect(() => {
     if (state.status === "success" && state.mediaId && state.assetUrl && state.previewUrl && file && handledMediaId !== state.mediaId) {
-      setHandledMediaId(state.mediaId);
-      onUploaded?.({
-        mediaId: state.mediaId,
-        assetUrl: state.assetUrl,
-        previewUrl: state.previewUrl,
-        fileName: file.name
+      const mediaId = state.mediaId;
+      const assetUrl = state.assetUrl;
+      const previewUrl = state.previewUrl;
+      const fileName = file.name;
+      queueMicrotask(() => {
+        setHandledMediaId(mediaId);
+        onUploaded?.({
+          mediaId,
+          assetUrl,
+          previewUrl,
+          fileName
+        });
+        setAssociatedMediaId(mediaId);
+        formRef.current?.reset();
+        setFile(null);
       });
-      setAssociatedMediaId(state.mediaId);
-      formRef.current?.reset();
-      setFile(null);
     }
   }, [file, handledMediaId, onUploaded, state]);
 

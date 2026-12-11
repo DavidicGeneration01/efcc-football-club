@@ -29,6 +29,8 @@ export type MatchRecord = {
   api_football_fixture_id?: number | null;
   api_football_home_team_id?: number | null;
   api_football_away_team_id?: number | null;
+  efcc_coach_name?: string | null;
+  opponent_coach_name?: string | null;
   competition: string | null;
   competition_id: string | null;
   venue: string | null;
@@ -128,6 +130,7 @@ export type MatchLineupRecord = {
   position: string | null;
   is_starter: boolean;
   is_captain: boolean;
+  grid_position: string | null;
   display_order: number;
 };
 

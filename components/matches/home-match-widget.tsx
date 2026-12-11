@@ -1,19 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { MatchRecord } from "@/lib/matches/types";
-
-function formatTime(value: string | null) {
-  if (!value) return "Kickoff TBC";
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "Kickoff TBC";
-  return new Intl.DateTimeFormat("en-NG", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Africa/Lagos",
-  }).format(date);
-}
+import { formatMatchKickoff } from "@/lib/matches/format";
 
 function WidgetCard({ match, type }: { match: MatchRecord; type: "fixture" | "result" }) {
   return (
@@ -27,7 +15,7 @@ function WidgetCard({ match, type }: { match: MatchRecord; type: "fixture" | "re
         <b>{type === "result" ? `${match.efcc_score ?? "—"} – ${match.opponent_score ?? "—"}` : "VS"}</b>
         <span>{match.opponent_crest_media_id ? <Image src={`/api/media/${match.opponent_crest_media_id}`} alt="" width={32} height={36} unoptimized /> : <i className="home-match-crest-fallback" aria-hidden>{match.opponent.slice(0, 1)}</i>}{match.opponent}</span>
       </span>
-      <span className="home-match-card-meta">{formatTime(match.kickoff_at)}{match.venue ? ` · ${match.venue}` : ""}</span>
+      <span className="home-match-card-meta">{formatMatchKickoff(match.kickoff_at, "compact")}{match.venue ? ` · ${match.venue}` : ""}</span>
       <span className="home-match-card-action">Match details <b aria-hidden>↗</b></span>
     </Link>
   );

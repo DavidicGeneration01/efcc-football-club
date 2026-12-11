@@ -1,9 +1,11 @@
 import Image from "next/image";
 import { getApiFootballLineups } from "@/lib/matches/api-football";
-import type {
-  ApiFootballTeamLineup,
-  PositionedApiFootballPlayer,
-} from "@/lib/matches/api-football-lineups";
+import type { ApiFootballTeamLineup } from "@/lib/matches/api-football-lineups";
+import { buildManualTeamLineup } from "@/lib/matches/manual-lineups";
+import {
+  SharedFormationPitch,
+  type SharedPitchTeam,
+} from "@/components/matches/shared-formation-pitch";
 import type { MatchLineupRecord, MatchRecord } from "@/lib/matches/types";
 
 type MatchLineupsSectionProps = {
@@ -26,85 +28,12 @@ function TeamCrest({ name, logo }: { name: string; logo: string | null }) {
   return <Image src={logo} alt="" width={32} height={32} className="formation-team-crest" unoptimized />;
 }
 
-function TeamBadge({ team }: { team: TeamDisplay }) {
-  const formation = team.lineup?.startingStatus === "ready"
-    ? team.lineup.formation ?? "Formation not supplied"
-    : "Formation unavailable";
-  return (
-    <div className={`formation-team-badge ${team.isHome ? "formation-team-badge-home" : "formation-team-badge-away"}`}>
-      <TeamCrest name={team.name} logo={team.logo} />
-      <span className="formation-team-label">
-        <strong>{team.name}</strong>
-        <small>{formation}</small>
-      </span>
-    </div>
-  );
-}
-
 function teamUnavailableMessage(team: ApiFootballTeamLineup | null) {
   if (!team) return "Lineup not provided";
   if (team.startingStatus === "missing") return "Starting XI not provided";
   if (team.startingStatus === "invalid-xi") return "A complete starting XI is not available";
   if (team.startingStatus === "grid-unavailable") return "Formation coordinates are incomplete";
   return null;
-}
-
-function FormationPlayers({
-  players,
-  teamName,
-}: {
-  players: PositionedApiFootballPlayer[];
-  teamName: string;
-}) {
-  return (
-    <>
-      {players.map((player, index) => (
-        <div
-          key={player.id ?? `${player.name}-${index}`}
-          className="formation-player"
-          style={{ left: `${player.leftPercent}%`, top: `${player.topPercent}%` }}
-          title={`${player.name}${player.position ? ` · ${player.position}` : ""}`}
-        >
-          <span className="formation-player-number">{player.number ?? "—"}</span>
-          <span className="formation-player-name">{player.name}</span>
-          <span className="sr-only">{teamName}</span>
-        </div>
-      ))}
-    </>
-  );
-}
-
-function FormationPitch({ home, away }: { home: TeamDisplay; away: TeamDisplay }) {
-  return (
-    <div className="formation-pitch" role="group" aria-label="Vertical football pitch with both team formations">
-      <div className="formation-field-markings" aria-hidden>
-        <span className="formation-field-boundary" />
-        <span className="formation-halfway-line" />
-        <span className="formation-centre-circle" />
-        <span className="formation-centre-spot" />
-        <span className="formation-penalty-area formation-penalty-area-home" />
-        <span className="formation-goal-area formation-goal-area-home" />
-        <span className="formation-penalty-area formation-penalty-area-away" />
-        <span className="formation-goal-area formation-goal-area-away" />
-      </div>
-      <TeamBadge team={home} />
-      <TeamBadge team={away} />
-      {home.lineup?.startingStatus === "ready" ? (
-        <FormationPlayers players={home.lineup.formationPlayers} teamName={home.name} />
-      ) : (
-        <p className="formation-empty-side formation-empty-side-home" role="status">
-          {teamUnavailableMessage(home.lineup)}
-        </p>
-      )}
-      {away.lineup?.startingStatus === "ready" ? (
-        <FormationPlayers players={away.lineup.formationPlayers} teamName={away.name} />
-      ) : (
-        <p className="formation-empty-side formation-empty-side-away" role="status">
-          {teamUnavailableMessage(away.lineup)}
-        </p>
-      )}
-    </div>
-  );
 }
 
 function SubstituteColumn({ team }: { team: TeamDisplay }) {
@@ -136,74 +65,6 @@ function SubstituteColumn({ team }: { team: TeamDisplay }) {
   );
 }
 
-function RecordedLineups({
-  match,
-  lineups,
-  players,
-}: {
-  match: MatchRecord;
-  lineups: MatchLineupRecord[];
-  players: Array<{ id: string; full_name: string }>;
-}) {
-  const playerById = new Map(players.map(player => [player.id, player.full_name]));
-  const efccAtHome = match.home_away === "home";
-  const homeSide = match.home_away
-    ? (efccAtHome ? "efcc" : "opponent")
-    : null;
-  const awaySide = match.home_away
-    ? (efccAtHome ? "opponent" : "efcc")
-    : null;
-  const recordedTeams = [
-    {
-      name: homeSide === "efcc" ? "EFCC FC" : homeSide === "opponent" ? match.opponent : "Home team",
-      formation: homeSide === "efcc" ? match.efcc_formation : homeSide === "opponent" ? match.opponent_formation : null,
-      players: homeSide ? lineups.filter(player => player.team_side === homeSide) : [],
-    },
-    {
-      name: awaySide === "efcc" ? "EFCC FC" : awaySide === "opponent" ? match.opponent : "Away team",
-      formation: awaySide === "efcc" ? match.efcc_formation : awaySide === "opponent" ? match.opponent_formation : null,
-      players: awaySide ? lineups.filter(player => player.team_side === awaySide) : [],
-    },
-  ];
-
-  if (!lineups.length) return null;
-  return (
-    <div className="formation-recorded">
-      <h3>Club-recorded lineup details</h3>
-      <p>These manually recorded names are shown separately because no verified API-Football formation coordinates are available.</p>
-      <div className="formation-recorded-grid">
-        {recordedTeams.map(team => (
-          <section key={team.name}>
-            <header><strong>{team.name}</strong><span>{team.formation ?? "Formation not supplied"}</span></header>
-            {team.players.length ? (
-              <ol>
-                {team.players.map(player => (
-                  <li key={player.id}>
-                    <span className="formation-substitute-number">{player.shirt_number ?? "—"}</span>
-                    <span><strong>{player.player_id ? playerById.get(player.player_id) ?? player.player_name ?? "Player" : player.player_name ?? "Player"}{player.is_captain ? " (C)" : ""}</strong>
-                      <small>{player.position ?? (player.is_starter ? "Starter" : "Substitute")}</small></span>
-                    <small className="formation-recorded-tag">{player.is_starter ? "XI" : "SUB"}</small>
-                  </li>
-                ))}
-              </ol>
-            ) : <p className="formation-support-empty">No club-recorded lineup.</p>}
-          </section>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function statusMessage(status: Awaited<ReturnType<typeof getApiFootballLineups>>["status"]) {
-  if (status === "not-linked") return "An API-Football fixture and both provider team IDs must be linked by an administrator.";
-  if (status === "unconfigured") return "Official API-Football lineups are not configured on this server.";
-  if (status === "not-published") return "Official lineups have not been published for this fixture yet.";
-  if (status === "unmatched") return "No lineup matched the configured API-Football home and away team IDs.";
-  if (status === "rate-limited") return "Official lineups are temporarily unavailable because the provider limit was reached.";
-  if (status === "unavailable") return "The official lineup service is temporarily unavailable.";
-  return null;
-}
-
 export async function MatchLineupsSection({ match, lineups, players }: MatchLineupsSectionProps) {
   const result = await getApiFootballLineups({
     fixtureId: match.api_football_fixture_id ?? null,
@@ -214,6 +75,27 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
   const efccAtHome = match.home_away === "home";
   const homeIsEfcc = match.home_away === null ? null : efccAtHome;
   const awayIsEfcc = match.home_away === null ? null : !efccAtHome;
+  const playerNames = new Map(players.map(player => [player.id, player.full_name]));
+  const efccLineup = buildManualTeamLineup({
+    teamSide: "efcc",
+    teamName: "EFCC FC",
+    logo: "/image/club/efcc-logo.webp.webp",
+    formation: match.efcc_formation,
+    coach: match.efcc_coach_name ?? null,
+    lineups,
+    playerNames,
+    isHome: efccAtHome,
+  });
+  const opponentLineup = buildManualTeamLineup({
+    teamSide: "opponent",
+    teamName: match.opponent,
+    logo: match.opponent_crest_media_id ? `/api/media/${match.opponent_crest_media_id}` : null,
+    formation: match.opponent_formation,
+    coach: match.opponent_coach_name ?? null,
+    lineups,
+    playerNames,
+    isHome: !efccAtHome,
+  });
   const home: TeamDisplay = {
     name: homeIsEfcc === true ? "EFCC FC" : homeIsEfcc === false ? match.opponent : "Home team",
     logo: homeIsEfcc === true
@@ -221,7 +103,7 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
       : homeIsEfcc === false && match.opponent_crest_media_id
         ? `/api/media/${match.opponent_crest_media_id}`
         : result.home?.logo ?? null,
-    lineup: result.home,
+    lineup: result.home?.startingStatus === "ready" ? result.home : efccAtHome ? efccLineup : opponentLineup,
     isHome: true,
   };
   const away: TeamDisplay = {
@@ -231,26 +113,51 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
       : awayIsEfcc === false && match.opponent_crest_media_id
         ? `/api/media/${match.opponent_crest_media_id}`
         : result.away?.logo ?? null,
-    lineup: result.away,
+    lineup: result.away?.startingStatus === "ready" ? result.away : efccAtHome ? opponentLineup : efccLineup,
     isHome: false,
   };
-  const message = statusMessage(result.status);
-  const needsManualLineupFallback = lineups.length > 0 && (
-    result.status !== "ready"
-    || result.home?.startingStatus !== "ready"
-    || result.away?.startingStatus !== "ready"
-  );
+  const homeReady = home.lineup?.startingStatus === "ready";
+  const awayReady = away.lineup?.startingStatus === "ready";
+  const sharedHome: SharedPitchTeam = {
+    name: home.name,
+    crestUrl: home.logo,
+    formation: home.lineup?.formation ?? null,
+    players: homeReady ? home.lineup!.formationPlayers.map((player, index) => ({
+      key: player.id ? String(player.id) : `${player.name}-${index}`,
+      name: player.name,
+      number: player.number,
+      position: player.position,
+      leftPercent: player.leftPercent,
+      topPercent: player.topPercent,
+    })) : [],
+    unavailableMessage: teamUnavailableMessage(home.lineup),
+    isHome: true,
+  };
+  const sharedAway: SharedPitchTeam = {
+    name: away.name,
+    crestUrl: away.logo,
+    formation: away.lineup?.formation ?? null,
+    players: awayReady ? away.lineup!.formationPlayers.map((player, index) => ({
+      key: player.id ? String(player.id) : `${player.name}-${index}`,
+      name: player.name,
+      number: player.number,
+      position: player.position,
+      leftPercent: player.leftPercent,
+      topPercent: player.topPercent,
+    })) : [],
+    unavailableMessage: teamUnavailableMessage(away.lineup),
+    isHome: false,
+  };
 
   return (
     <section className="match-content-section" aria-labelledby="match-lineups-title">
       <div className="match-section-heading">
         <div><p className="match-section-kicker">The teams</p><h2 id="match-lineups-title">Lineups</h2></div>
       </div>
-      {message ? <p className="formation-status-message" role="status">{message}</p> : null}
-      {!result.home && !result.away ? (
+      {!homeReady && !awayReady ? (
         <p className="match-empty-state">Lineup formations are unavailable for this fixture.</p>
       ) : null}
-      <FormationPitch home={home} away={away} />
+      <SharedFormationPitch home={sharedHome} away={sharedAway} />
       <div className="formation-support-panel">
         <h3>Substitutes &amp; coaching staff</h3>
         <div className="formation-support-columns">
@@ -262,7 +169,6 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
         <h3 id="formation-referee-title">Referee</h3>
         <p>Referee information is not available in the match details.</p>
       </section>
-      {needsManualLineupFallback ? <RecordedLineups match={match} lineups={lineups} players={players} /> : null}
     </section>
   );
 }

@@ -48,11 +48,6 @@ export function TeamPhotoPositionEditor({
   const router = useRouter();
 
   useEffect(() => {
-    setSavedPosition(initialPosition);
-    setPosition(initialPosition ?? DEFAULT_TEAM_PHOTO_POSITION);
-  }, [initialPosition]);
-
-  useEffect(() => {
     if (state.status !== "success" || !state.position || handledState.current === state) return;
     handledState.current = state;
     setSavedPosition(state.position);

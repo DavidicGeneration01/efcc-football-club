@@ -16,8 +16,10 @@ export function NewsletterPrompt() {
 
   useEffect(() => {
     if (pathname.startsWith("/admin") || pathname.startsWith("/account") || pathname.startsWith("/auth")) {
-      setVisible(false);
-      setReady(true);
+      queueMicrotask(() => {
+        setVisible(false);
+        setReady(true);
+      });
       return;
     }
     let alreadyHandled = false;
@@ -27,7 +29,7 @@ export function NewsletterPrompt() {
     } catch (error) {
       console.warn("Could not read newsletter prompt preference.", error);
     }
-    setReady(true);
+    queueMicrotask(() => setReady(true));
     if (alreadyHandled) return;
     const timer = window.setTimeout(() => setVisible(true), 12000);
     return () => window.clearTimeout(timer);

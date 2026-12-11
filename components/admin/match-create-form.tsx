@@ -22,14 +22,16 @@ export function MatchCreateForm({
 
   useEffect(() => {
     const savedRequestId = window.sessionStorage.getItem(requestStorageKey);
-    if (savedRequestId && requestIdPattern.test(savedRequestId)) setRequestId(savedRequestId);
+    if (savedRequestId && requestIdPattern.test(savedRequestId)) {
+      queueMicrotask(() => setRequestId(savedRequestId));
+    }
   }, []);
 
   useEffect(() => {
     if (state.status !== "success") return;
     formRef.current?.reset();
     window.sessionStorage.removeItem(requestStorageKey);
-    setRequestId(crypto.randomUUID());
+    queueMicrotask(() => setRequestId(crypto.randomUUID()));
     router.refresh();
   }, [state, router]);
 

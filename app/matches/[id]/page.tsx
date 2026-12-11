@@ -9,17 +9,7 @@ import { KickoffCountdown } from "@/components/matches/kickoff-countdown";
 import { PublicYoutubeVideoGallery } from "@/components/media/public-youtube-video-gallery";
 import { MatchLineupsLoading, MatchLineupsSection } from "@/components/matches/match-lineups-section";
 import { getPublicMatchDetails } from "@/lib/matches/queries";
-
-function formatKickoff(value: string | null) {
-  if (!value) return "Date and kickoff to be confirmed";
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "Date and kickoff to be confirmed";
-  return new Intl.DateTimeFormat("en-NG", {
-    dateStyle: "full",
-    timeStyle: "short",
-    timeZone: "Africa/Lagos",
-  }).format(date);
-}
+import { formatMatchKickoff } from "@/lib/matches/format";
 
 function eventMinute(minute: number | null, added: number | null) {
   if (minute === null) return "—";
@@ -77,12 +67,13 @@ export default async function MatchDetailsPage({
               <Image src="/image/club/efcc-logo.webp.webp" alt="EFCC Football Club crest" width={88} height={88} className="match-detail-crest" />
               <span>EFCC FC</span>
               <small>{match.home_away === "home" ? "Home" : "Away"}</small>
+              <small className="match-detail-formation">{match.efcc_formation || "Formation TBC"}</small>
             </div>
             <div className="match-detail-score">
               {match.efcc_score !== null && match.opponent_score !== null
                 ? <strong>{match.efcc_score}<span>:</span>{match.opponent_score}</strong>
                 : <strong className="match-detail-vs">VS</strong>}
-              <time dateTime={match.kickoff_at ?? undefined}>{formatKickoff(match.kickoff_at)}</time>
+              <time dateTime={match.kickoff_at ?? undefined}>{formatMatchKickoff(match.kickoff_at, "full")}</time>
               {match.status === "upcoming" && match.kickoff_at ? <KickoffCountdown kickoffAt={match.kickoff_at} /> : null}
               {match.venue ? <span>{match.venue}</span> : null}
             </div>
@@ -96,6 +87,7 @@ export default async function MatchDetailsPage({
               )}
               <span>{match.opponent}</span>
               <small>{match.home_away === "home" ? "Away" : "Home"}</small>
+              <small className="match-detail-formation">{match.opponent_formation || "Formation TBC"}</small>
             </div>
           </div>
           {data.competition ? (
@@ -126,7 +118,7 @@ export default async function MatchDetailsPage({
                     </div>
                     <p className="mt-2 text-sm text-neutral-300">{event.description}</p>
                     <p className="mt-2 text-xs text-neutral-400">
-                      Match status: {match.status.replace("_", " ")} · Scheduled: {formatKickoff(event.scheduled_start_at)}
+                      Match status: {match.status.replace("_", " ")} · Scheduled: {formatMatchKickoff(event.scheduled_start_at, "full")}
                     </p>
                     {event.lifecycle_status === "live" ? (
                       <div className="mt-4 aspect-video overflow-hidden rounded-xl border border-white/15 bg-black">

@@ -3,8 +3,6 @@ import { notFound } from "next/navigation";
 import {
   MatchEditorForm,
   MatchEventForm,
-  MatchLineupForm,
-  MatchLineupList,
   MatchPhotoForm,
   MatchPhotoList,
   MatchScoreForm,
@@ -12,9 +10,10 @@ import {
   MatchStatusControls,
   PlayerStatisticsForm,
 } from "@/components/admin/match-forms";
+import { MatchLineupManager } from "@/components/admin/match-lineup-manager";
 import { featureMatchAction } from "@/app/admin/(dashboard)/matches/actions";
 import { getMatchActionErrorMessage } from "@/lib/matches/action-errors";
-import { getAdminMatchDetails } from "@/lib/matches/queries";
+import { getAdminMatchDetails, isPublicAtThisTime } from "@/lib/matches/queries";
 import { newsStaffRoles, requireStaffRole } from "@/lib/auth/require-staff-role";
 
 const notices: Record<string, string> = {
@@ -70,13 +69,7 @@ export default async function AdminMatchDetailsPage({
   const { match } = data;
   const notice = query.notice ? notices[query.notice] : undefined;
   const error = getMatchActionErrorMessage(query.error);
-  const now = Date.now();
-  const publicMatch = (match.publication_status === "published"
-    && Boolean(match.published_at)
-    && Date.parse(match.published_at!) <= now)
-    || (match.publication_status === "scheduled"
-      && Boolean(match.scheduled_publish_at)
-      && Date.parse(match.scheduled_publish_at!) <= now);
+  const publicMatch = isPublicAtThisTime(match);
 
   return (
     <div className="match-admin">
@@ -131,10 +124,7 @@ export default async function AdminMatchDetailsPage({
       <section className="match-admin-section">
         <div className="match-admin-section-heading"><div><p className="match-admin-kicker">Starting XI and bench</p><h2>Lineups and formations</h2></div></div>
         <div className="match-admin-panel space-y-5">
-          <MatchLineupForm match={match} players={data.players} />
-          <div className="border-t border-neutral-200 pt-3">
-            <MatchLineupList matchId={match.id} lineups={data.lineups} players={data.players} />
-          </div>
+          <MatchLineupManager match={match} lineups={data.lineups} players={data.players} />
         </div>
       </section>
 

@@ -38,10 +38,14 @@ test("maps both formations by provider team ID and positions each team facing in
   assert.equal(result.away?.providerTeamId, 20);
   assert.equal(result.home?.startingStatus, "ready");
   assert.equal(result.home?.formationPlayers.length, 11);
-  assert.equal(result.home?.formationPlayers[0].topPercent, 7);
-  assert.equal(result.home?.formationPlayers[10].topPercent, 46);
-  assert.equal(result.away?.formationPlayers[0].topPercent, 93);
-  assert.equal(result.away?.formationPlayers[10].topPercent, 54);
+  assert.equal(result.home?.formationPlayers[0].leftPercent, 7);
+  assert.equal(result.home?.formationPlayers[0].topPercent, 50);
+  assert.equal(result.home?.formationPlayers[10].leftPercent, 46);
+  assert.equal(result.home?.formationPlayers[10].topPercent, 78);
+  assert.equal(result.away?.formationPlayers[0].leftPercent, 93);
+  assert.equal(result.away?.formationPlayers[0].topPercent, 50);
+  assert.equal(result.away?.formationPlayers[10].leftPercent, 54);
+  assert.equal(result.away?.formationPlayers[10].topPercent, 78);
 });
 
 test("keeps the home lineup when the away lineup is missing", () => {
