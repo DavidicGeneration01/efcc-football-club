@@ -26,15 +26,15 @@ alter table public.match_lineups
   alter column lineup_type set not null,
   alter column is_on_pitch set not null,
   alter column active_status set not null,
-  add constraint match_lineups_lineup_type_check
+  drop constraint if exists match_lineups_lineup_type_check, add constraint match_lineups_lineup_type_check
     check (lineup_type in ('possible','confirmed','current')),
-  add constraint match_lineups_active_status_check
+  drop constraint if exists match_lineups_active_status_check, add constraint match_lineups_active_status_check
     check (active_status in ('on_pitch','bench','subbed_off')),
-  add constraint match_lineups_pitch_x_check
+  drop constraint if exists match_lineups_pitch_x_check, add constraint match_lineups_pitch_x_check
     check (pitch_x is null or (pitch_x between 0 and 100)),
-  add constraint match_lineups_pitch_y_check
+  drop constraint if exists match_lineups_pitch_y_check, add constraint match_lineups_pitch_y_check
     check (pitch_y is null or (pitch_y between 0 and 100)),
-  add constraint match_lineups_match_minute_check
+  drop constraint if exists match_lineups_match_minute_check, add constraint match_lineups_match_minute_check
     check (match_minute is null or (match_minute between 0 and 150));
 
 create table if not exists public.match_lineup_settings (
@@ -52,6 +52,11 @@ create table if not exists public.match_lineup_settings (
   updated_at timestamptz not null default now(),
   unique (match_id, lineup_type, team_side)
 );
+
+alter table public.match_lineup_settings
+  add column if not exists updated_by uuid references auth.users(id) on delete set null; -- patched
+create unique index if not exists match_lineup_settings_match_type_side_uidx
+  on public.match_lineup_settings (match_id, lineup_type, team_side);
 
 alter table public.match_lineup_settings enable row level security;
 alter table public.match_lineup_settings force row level security;
@@ -109,7 +114,7 @@ alter table public.match_events
   add column if not exists event_kind text;
 
 alter table public.match_events drop constraint if exists match_events_event_type_check;
-alter table public.match_events add constraint match_events_event_type_check
+alter table public.match_events drop constraint if exists match_events_event_type_check, add constraint match_events_event_type_check
   check (
     event_type in (
       'goal','yellow_card','red_card','substitution','score_adjustment',
@@ -117,13 +122,13 @@ alter table public.match_events add constraint match_events_event_type_check
     )
   );
 alter table public.match_events drop constraint if exists match_event_side_check;
-alter table public.match_events add constraint match_event_side_check
+alter table public.match_events drop constraint if exists match_event_side_check, add constraint match_event_side_check
   check (
     (event_type='score_adjustment' and team_side is null)
     or (event_type<>'score_adjustment' and team_side is not null)
   );
 alter table public.match_events drop constraint if exists match_event_player_check;
-alter table public.match_events add constraint match_event_player_check
+alter table public.match_events drop constraint if exists match_event_player_check, add constraint match_event_player_check
   check (
     event_type in ('substitution','goal','own_goal','yellow_card','red_card','position_change')
     or player_id is not null
@@ -138,13 +143,13 @@ alter table public.match_lineups
   drop constraint if exists match_lineups_match_id_team_side_shirt_number_key;
 drop index if exists public.match_lineups_starter_grid_uidx;
 
-create unique index match_lineups_stage_player_uidx
+create unique index if not exists match_lineups_stage_player_uidx
   on public.match_lineups (match_id, lineup_type, team_side, player_id)
   where player_id is not null;
-create unique index match_lineups_stage_shirt_uidx
+create unique index if not exists match_lineups_stage_shirt_uidx
   on public.match_lineups (match_id, lineup_type, team_side, shirt_number)
   where shirt_number is not null;
-create unique index match_lineups_stage_grid_uidx
+create unique index if not exists match_lineups_stage_grid_uidx
   on public.match_lineups (match_id, lineup_type, team_side, grid_position)
   where is_starter and grid_position is not null;
 
@@ -157,6 +162,7 @@ grant select on public.match_lineup_settings to anon, authenticated;
 grant select on public.match_lineup_versions to authenticated;
 grant select on public.match_lineup_event_history to authenticated;
 
+drop policy if exists "Public can read confirmed lineup settings" on public.match_lineup_settings;
 create policy "Public can read confirmed lineup settings"
 on public.match_lineup_settings for select to anon, authenticated
 using (
@@ -170,6 +176,7 @@ using (
       and m.published_at <= now()
   )
 );
+drop policy if exists "Match staff manage lineup settings" on public.match_lineup_settings;
 create policy "Match staff manage lineup settings"
 on public.match_lineup_settings for all to authenticated
 using (
@@ -183,6 +190,7 @@ with check (
 
 drop policy if exists "Public can read lineups for published matches"
   on public.match_lineups;
+drop policy if exists "Public can read confirmed and current lineups" on public.match_lineups;
 create policy "Public can read confirmed and current lineups"
 on public.match_lineups for select to anon, authenticated
 using (
@@ -207,12 +215,14 @@ using (
   )
 );
 
+drop policy if exists "Match staff read lineup versions" on public.match_lineup_versions;
 create policy "Match staff read lineup versions"
 on public.match_lineup_versions for select to authenticated
 using (
   public.has_staff_role(array['super_admin','admin','editor'])
 );
 
+drop policy if exists "Public can read match history" on public.match_lineup_event_history;
 create policy "Public can read match history"
 on public.match_lineup_event_history for select to anon, authenticated
 using (
@@ -225,6 +235,21 @@ using (
       and m.published_at <= now()
   )
 );
+
+do $drop$ -- drop-patched
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as sig
+    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public'
+      and p.proname in ('save_match_lineup','confirm_possible_lineup','get_match_lineups',
+                        'record_match_substitution','record_tactical_change')
+  loop
+    execute 'drop function if exists ' || r.sig::text;
+  end loop;
+end
+$drop$;
 
 create or replace function public.save_match_lineup(
   p_match_id uuid,

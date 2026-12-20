@@ -1,19 +1,19 @@
 begin;
 
 alter table public.matches
-  add column efcc_coach_name text,
-  add column opponent_coach_name text,
-  add constraint matches_efcc_coach_name_check
+  add column if not exists efcc_coach_name text,
+  add column if not exists opponent_coach_name text,
+  drop constraint if exists matches_efcc_coach_name_check, add constraint matches_efcc_coach_name_check
     check (efcc_coach_name is null or char_length(efcc_coach_name) <= 160),
-  add constraint matches_opponent_coach_name_check
+  drop constraint if exists matches_opponent_coach_name_check, add constraint matches_opponent_coach_name_check
     check (opponent_coach_name is null or char_length(opponent_coach_name) <= 160);
 
 alter table public.match_lineups
-  add column grid_position text,
-  add constraint match_lineup_grid_position_check
+  add column if not exists grid_position text,
+  drop constraint if exists match_lineup_grid_position_check, add constraint match_lineup_grid_position_check
     check (grid_position is null or grid_position ~ '^[1-9][0-9]*:[1-9][0-9]*$');
 
-create unique index match_lineups_starter_grid_uidx
+create unique index if not exists match_lineups_starter_grid_uidx
   on public.match_lineups (match_id, team_side, grid_position)
   where is_starter and grid_position is not null;
 
@@ -24,7 +24,7 @@ grant update (efcc_coach_name, opponent_coach_name)
 
 grant select (grid_position) on table public.match_lineups to anon, authenticated;
 
-create function public.replace_match_lineups(
+create or replace function public.replace_match_lineups(
   p_match_id uuid,
   p_lineups jsonb,
   p_opponent_name text,
