@@ -562,6 +562,92 @@ export async function setMatchScoreAction(formData: FormData) {
   redirect(`/admin/matches/${matchId}?notice=score`);
 }
 
+export async function recordMatchSubstitutionAction(formData: FormData) {
+  await requireStaffRole(newsStaffRoles, "/admin");
+  const matchId = formData.get("match_id");
+  const teamSide = formData.get("team_side");
+  const outgoingPlayerId = formData.get("outgoing_player_id");
+  const incomingPlayerId = formData.get("incoming_player_id");
+  const minute = optionalInteger(formData.get("minute"), 150);
+  const addedMinute = optionalInteger(formData.get("added_minute"), 30);
+  const reason = formData.get("reason");
+  const idempotencyKey = formData.get("idempotency_key");
+  if (!validId(matchId)
+    || (teamSide !== "efcc" && teamSide !== "opponent")
+    || !validId(outgoingPlayerId)
+    || !validId(incomingPlayerId)
+    || !minute.valid
+    || !addedMinute.valid
+    || typeof reason !== "string"
+    || reason.length > 1000
+    || !validId(idempotencyKey)) {
+    redirect(matchErrorUrl("/admin/matches", "invalid-event"));
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("record_match_substitution", {
+    p_match_id: matchId,
+    p_team_side: teamSide,
+    p_outgoing_player_id: outgoingPlayerId,
+    p_incoming_player_id: incomingPlayerId,
+    p_minute: minute.value,
+    p_added_minute: addedMinute.value,
+    p_reason: reason.trim(),
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) {
+    logMatchFailure("Could not record match substitution.", error);
+    redirect(matchErrorUrl(`/admin/matches/${matchId}`, "event"));
+  }
+  refreshMatchPages(matchId);
+  redirect(`/admin/matches/${matchId}?notice=substitution`);
+}
+
+export async function recordTacticalChangeAction(formData: FormData) {
+  await requireStaffRole(newsStaffRoles, "/admin");
+  const matchId = formData.get("match_id");
+  const teamSide = formData.get("team_side");
+  const eventType = formData.get("event_type");
+  const minute = optionalInteger(formData.get("minute"), 150);
+  const previousState = formData.get("previous_state");
+  const newState = formData.get("new_state");
+  const note = formData.get("note");
+  const idempotencyKey = formData.get("idempotency_key");
+  let previous: unknown = null;
+  let next: unknown = null;
+  try {
+    previous = typeof previousState === "string" && previousState ? JSON.parse(previousState) : null;
+    next = typeof newState === "string" && newState ? JSON.parse(newState) : null;
+  } catch {
+    redirect(matchErrorUrl("/admin/matches", "invalid-event"));
+  }
+  if (!validId(matchId)
+    || (teamSide !== "efcc" && teamSide !== "opponent")
+    || !["formation_change","position_change","coach_change"].includes(String(eventType))
+    || !minute.valid
+    || typeof note !== "string"
+    || note.length > 1000
+    || !validId(idempotencyKey)) {
+    redirect(matchErrorUrl("/admin/matches", "invalid-event"));
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("record_tactical_change", {
+    p_match_id: matchId,
+    p_team_side: teamSide,
+    p_event_type: eventType,
+    p_minute: minute.value,
+    p_previous_state: previous,
+    p_new_state: next,
+    p_note: note.trim(),
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) {
+    logMatchFailure("Could not record tactical change.", error);
+    redirect(matchErrorUrl(`/admin/matches/${matchId}`, "event"));
+  }
+  refreshMatchPages(matchId);
+  redirect(`/admin/matches/${matchId}?notice=tactical-change`);
+}
+
 export async function addMatchEventAction(formData: FormData) {
   await requireStaffRole(newsStaffRoles, "/admin");
   const matchId = formData.get("match_id");
@@ -681,6 +767,7 @@ export async function saveMatchLineupsAction(
   const efccFormation = formData.get("efcc_formation");
   const opponentFormation = formData.get("opponent_formation");
   const lineupsJson = formData.get("lineups");
+  const lineupType = formData.get("lineup_type");
   if (!validId(matchId)
     || typeof opponentName !== "string"
     || opponentName.trim().length < 1
@@ -693,6 +780,9 @@ export async function saveMatchLineupsAction(
     || typeof opponentFormation !== "string"
     || typeof lineupsJson !== "string") {
     return { status: "error", message: "Review the lineup fields and try again." };
+  }
+  if (lineupType !== "possible" && lineupType !== "confirmed" && lineupType !== "current") {
+    return { status: "error", message: "Choose a valid lineup type." };
   }
 
   let lineupsValue: unknown;
@@ -759,21 +849,81 @@ export async function saveMatchLineupsAction(
     ? null
     : uploadedCrest?.id ?? existingMatch.opponent_crest_media_id;
 
-  const { error } = await supabase.rpc("replace_match_lineups", {
+  const { error: matchDetailsError } = await supabase
+    .from("matches")
+    .update({
+      opponent: opponentName.trim(),
+      opponent_crest_media_id: crestMediaId,
+      efcc_formation: efccFormation.trim(),
+      opponent_formation: opponentFormation.trim(),
+      efcc_coach_name: efccCoach.trim() || null,
+      opponent_coach_name: opponentCoach.trim() || null,
+      updated_by: userData.user.id,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", matchId);
+  if (matchDetailsError) {
+    if (uploadedCrest) await cleanupUnattachedOpponentCrest(supabase, uploadedCrest, userData.user.id);
+    logMatchFailure("Could not update match lineup details.", matchDetailsError);
+    return { status: "error", message: "Unable to save the lineup. Please try again." };
+  }
+
+  const efccRows = parsed.data.filter(row => row.team_side === "efcc");
+  const opponentRows = parsed.data.filter(row => row.team_side === "opponent");
+  const efccPayload = efccRows.map(row => ({
+    player_id: row.player_id,
+    player_name: row.player_name,
+    shirt_number: row.shirt_number,
+    position: row.position,
+    pitch_x: row.pitch_x,
+    pitch_y: row.pitch_y,
+    grid_position: row.grid_position,
+    is_starter: row.is_starter,
+    is_captain: row.is_captain,
+    is_on_pitch: row.is_starter,
+    active_status: row.is_starter ? "on_pitch" : "bench",
+    display_order: row.display_order,
+  }));
+  const opponentPayload = opponentRows.map(row => ({
+    player_id: row.player_id,
+    player_name: row.player_name,
+    shirt_number: row.shirt_number,
+    position: row.position,
+    pitch_x: row.pitch_x,
+    pitch_y: row.pitch_y,
+    grid_position: row.grid_position,
+    is_starter: row.is_starter,
+    is_captain: row.is_captain,
+    is_on_pitch: row.is_starter,
+    active_status: row.is_starter ? "on_pitch" : "bench",
+    display_order: row.display_order,
+  }));
+  const { error: efccError } = await supabase.rpc("save_match_lineup", {
     p_match_id: matchId,
-    p_lineups: parsed.data,
-    p_opponent_name: opponentName.trim(),
-    p_efcc_coach: efccCoach.trim() || null,
-    p_opponent_coach: opponentCoach.trim() || null,
-    p_efcc_formation: efccFormation.trim(),
-    p_opponent_formation: opponentFormation.trim(),
-    p_opponent_crest_media_id: crestMediaId,
+    p_team_side: "efcc",
+    p_lineup_type: lineupType,
+    p_formation: efccFormation.trim(),
+    p_coach_name: efccCoach.trim() || null,
+    p_players: efccPayload,
   });
-  if (error) {
+  if (efccError) {
+    if (uploadedCrest) await cleanupUnattachedOpponentCrest(supabase, uploadedCrest, userData.user.id);
+    logMatchFailure("Could not save EFCC match lineup.", efccError);
+    return { status: "error", message: "Unable to save the lineup. Please try again." };
+  }
+  const { error: opponentError } = await supabase.rpc("save_match_lineup", {
+    p_match_id: matchId,
+    p_team_side: "opponent",
+    p_lineup_type: lineupType,
+    p_formation: opponentFormation.trim(),
+    p_coach_name: opponentCoach.trim() || null,
+    p_players: opponentPayload,
+  });
+  if (opponentError) {
     if (uploadedCrest) {
       await cleanupUnattachedOpponentCrest(supabase, uploadedCrest, userData.user.id);
     }
-    logMatchFailure("Could not save match lineups.", error);
+    logMatchFailure("Could not save opponent match lineup.", opponentError);
     return { status: "error", message: "Unable to save the lineup. Please try again." };
   }
 
@@ -799,6 +949,36 @@ export async function saveMatchLineupsAction(
 
   refreshMatchPages(matchId);
   return { status: "success", message: "Match lineup saved." };
+}
+
+export async function confirmPossibleLineupAction(
+  _previousState: LineupSaveActionState,
+  formData: FormData,
+): Promise<LineupSaveActionState> {
+  await requireStaffRole(newsStaffRoles, "/admin");
+  const matchId = formData.get("match_id");
+  if (!validId(matchId)) {
+    return { status: "error", message: "The match is invalid." };
+  }
+  const supabase = await createClient();
+  const efccResult = await supabase.rpc("confirm_possible_lineup", {
+    p_match_id: matchId,
+    p_team_side: "efcc",
+  });
+  if (efccResult.error) {
+    logMatchFailure("Could not confirm EFCC Possible XI.", efccResult.error);
+    return { status: "error", message: "EFCC Possible XI could not be confirmed. Verify exactly 11 starters." };
+  }
+  const opponentResult = await supabase.rpc("confirm_possible_lineup", {
+    p_match_id: matchId,
+    p_team_side: "opponent",
+  });
+  if (opponentResult.error) {
+    logMatchFailure("Could not confirm opponent Possible XI.", opponentResult.error);
+    return { status: "error", message: "Opponent Possible XI could not be confirmed. Verify exactly 11 starters." };
+  }
+  refreshMatchPages(matchId);
+  return { status: "success", message: "Possible XI copied to Confirmed XI for both teams." };
 }
 
 export async function saveMatchStatisticsAction(formData: FormData) {

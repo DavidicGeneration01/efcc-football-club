@@ -6,7 +6,6 @@ out
 .env.*.local
 .vercel
 .DS_Store
-.env.staging.local
 .env.production.backup
 supabase/.temp/
 *.tsbuildinfo

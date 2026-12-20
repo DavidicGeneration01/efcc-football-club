@@ -19,8 +19,8 @@ function getSubmittedFeaturedImage(body: string, formData: FormData) {
 
 function refreshNewsPaths(slugs: Array<string | null | undefined>) {
   revalidatePath("/");
-  revalidatePath("/news");
-  slugs.filter((slug): slug is string => Boolean(slug)).forEach(slug => revalidatePath(`/news/${slug}`));
+  revalidatePath("/blog");
+  slugs.filter((slug): slug is string => Boolean(slug)).forEach(slug => revalidatePath(`/blog/${slug}`));
   revalidatePath("/admin/news");
 }
 
@@ -37,7 +37,7 @@ async function syncNewsMediaAttachments({
 }) {
   const mediaIds = getNewsImageIds(body);
   if (mediaIds.some(mediaId => !isUuid(mediaId))) {
-    return "One or more News image identifiers are invalid.";
+    return "One or more blog post image identifiers are invalid.";
   }
   if (mediaIds.length === 0) return null;
 
@@ -435,7 +435,7 @@ export async function unpublishNewsArticleAction(formData: FormData) {
     .select("id")
     .maybeSingle();
   if (error) redirect(`/admin/news/${id}/edit?notice=unpublish-error&detail=${encodeURIComponent(error.message)}`);
-  if (!data) redirect(`/admin/news/${id}/edit?notice=unpublish-error&detail=No+article+was+updated.`);
+  if (!data) redirect(`/admin/news/${id}/edit?notice=unpublish-error&detail=No+blog+post+was+updated.`);
 
   refreshNewsPaths([article.slug]);
   redirect(`/admin/news/${id}/edit?notice=unpublished`);
@@ -524,7 +524,7 @@ export async function saveNewsCategoryAction(formData: FormData) {
   if (!data) redirect("/admin/news?notice=category-not-found");
 
   revalidatePath("/admin/news");
-  revalidatePath("/news");
+  revalidatePath("/blog");
   redirect("/admin/news?notice=category-saved");
 }
 
@@ -548,6 +548,6 @@ export async function deleteNewsCategoryAction(formData: FormData) {
   if (!data) redirect("/admin/news?notice=category-not-found");
 
   revalidatePath("/admin/news");
-  revalidatePath("/news");
+  revalidatePath("/blog");
   redirect("/admin/news?notice=category-deleted");
 }

@@ -3,7 +3,10 @@
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { saveMatchLineupsAction } from "@/app/admin/(dashboard)/matches/actions";
+import {
+  confirmPossibleLineupAction,
+  saveMatchLineupsAction,
+} from "@/app/admin/(dashboard)/matches/actions";
 import { initialLineupSaveActionState } from "@/lib/matches/lineup-action-state";
 import {
   formationSlots,
@@ -31,6 +34,8 @@ type EditorRow = {
   shirt_number: string;
   position: string;
   grid_position: string;
+  pitch_x: number | null;
+  pitch_y: number | null;
   is_captain: boolean;
 };
 
@@ -49,6 +54,8 @@ function emptyRow(localId: string): EditorRow {
     shirt_number: "",
     position: "",
     grid_position: "",
+    pitch_x: null,
+    pitch_y: null,
     is_captain: false,
   };
 }
@@ -58,8 +65,10 @@ function createTeamState(
   formation: string,
   coach: string,
   lineups: MatchLineupRecord[],
+  lineupType: "possible" | "confirmed" | "current" = "confirmed",
 ): TeamEditorState {
-  const rows = lineups.filter(row => row.team_side === side);
+  const rows = lineups.filter(row => row.team_side === side
+    && (row.lineup_type ?? "confirmed") === lineupType);
   const starterRows = rows.filter(row => row.is_starter);
   const substituteRows = rows.filter(row => !row.is_starter);
   const slots = formationSlots(formation) ?? [];
@@ -73,6 +82,8 @@ function createTeamState(
           shirt_number: row.shirt_number === null ? "" : String(row.shirt_number),
           position: row.position ?? "",
           grid_position: row.grid_position ?? slots[index]?.grid ?? "",
+          pitch_x: row.pitch_x ?? null,
+          pitch_y: row.pitch_y ?? null,
           is_captain: row.is_captain,
         }
       : emptyRow(`starter-empty-${index}`);
@@ -88,6 +99,8 @@ function createTeamState(
       shirt_number: row.shirt_number === null ? "" : String(row.shirt_number),
       position: row.position ?? "",
       grid_position: "",
+      pitch_x: null,
+      pitch_y: null,
       is_captain: false,
     })),
   };
@@ -96,6 +109,7 @@ function createTeamState(
 function payloadRows(
   teamSide: "efcc" | "opponent",
   team: TeamEditorState,
+  isHome: boolean,
 ): Array<Record<string, unknown>> {
   const rows = [
     ...team.starters.map((row, index) => ({ row, isStarter: true, displayOrder: index })),
@@ -103,17 +117,22 @@ function payloadRows(
   ];
   return rows
     .filter(({ row }) => row.player_id || row.player_name || row.shirt_number)
-    .map(({ row, isStarter, displayOrder }) => ({
+    .map(({ row, isStarter, displayOrder }) => {
+      const normalized = gridPositionToPercent(row.grid_position, team.formation, isHome);
+      return {
       team_side: teamSide,
       player_id: teamSide === "efcc" && row.player_id ? row.player_id : null,
       player_name: teamSide === "opponent" && row.player_name.trim() ? row.player_name.trim() : null,
       shirt_number: row.shirt_number ? Number(row.shirt_number) : null,
       position: row.position.trim() || null,
       grid_position: isStarter && row.grid_position ? row.grid_position : null,
+      pitch_x: normalized?.leftPercent ?? row.pitch_x,
+      pitch_y: normalized?.topPercent ?? row.pitch_y,
       is_starter: isStarter,
       is_captain: isStarter && row.is_captain,
       display_order: displayOrder,
-    }));
+      };
+    });
 }
 
 function previewPlayers(
@@ -125,7 +144,9 @@ function previewPlayers(
   for (const [index, row] of team.starters.entries()) {
     const name = row.player_id ? playerNames.get(row.player_id) ?? "" : row.player_name.trim();
     const number = Number(row.shirt_number);
-    const position = gridPositionToPercent(row.grid_position, team.formation, isHome);
+    const position = typeof row.pitch_x === "number" && typeof row.pitch_y === "number"
+      ? { leftPercent: row.pitch_x, topPercent: row.pitch_y }
+      : gridPositionToPercent(row.grid_position, team.formation, isHome);
     if (!name || !Number.isSafeInteger(number) || number < 1 || !position) continue;
     players.push({
       key: `preview-${index}-${row.localId}`,
@@ -381,7 +402,9 @@ export function MatchLineupManager({
 }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(saveMatchLineupsAction, initialLineupSaveActionState);
+  const [confirmState, confirmAction, confirming] = useActionState(confirmPossibleLineupAction, initialLineupSaveActionState);
   const [opponentName, setOpponentName] = useState(match.opponent);
+  const [lineupType, setLineupType] = useState<"possible" | "confirmed" | "current">("confirmed");
   const [efccTeam, setEfccTeam] = useState(() => createTeamState(
     "efcc",
     match.efcc_formation ?? "4-3-3",
@@ -436,9 +459,50 @@ export function MatchLineupManager({
     isHome: false,
   };
   const lineupPayload = [
-    ...payloadRows("efcc", efccTeam),
-    ...payloadRows("opponent", opponentTeam),
+    ...payloadRows("efcc", efccTeam, efccAtHome),
+    ...payloadRows("opponent", opponentTeam, !efccAtHome),
   ];
+
+  function movePreviewPlayer(team: "home" | "away", key: string, leftPercent: number, topPercent: number) {
+    const targetTeam = team === "home" ? homeTeamState : awayTeamState;
+    const updateTeam = team === "home"
+      ? (efccAtHome ? setEfccTeam : setOpponentTeam)
+      : (efccAtHome ? setOpponentTeam : setEfccTeam);
+    const localId = targetTeam.starters.find(row => key.endsWith(row.localId))?.localId;
+    if (!localId) return;
+    updateTeam(current => ({
+      ...current,
+      starters: current.starters.map(row => row.localId === localId
+        ? { ...row, pitch_x: Math.round(leftPercent * 100) / 100, pitch_y: Math.round(topPercent * 100) / 100 }
+        : row),
+    }));
+  }
+
+  function switchLineupType(nextType: "possible" | "confirmed" | "current") {
+    setLineupType(nextType);
+    const efccRowsExist = lineups.some(row => row.team_side === "efcc"
+      && (row.lineup_type ?? "confirmed") === nextType);
+    const opponentRowsExist = lineups.some(row => row.team_side === "opponent"
+      && (row.lineup_type ?? "confirmed") === nextType);
+    if (efccRowsExist) {
+      setEfccTeam(createTeamState(
+        "efcc",
+        nextType === "possible" ? efccTeam.formation : match.efcc_formation ?? efccTeam.formation,
+        nextType === "possible" ? efccTeam.coach : match.efcc_coach_name ?? efccTeam.coach,
+        lineups,
+        nextType,
+      ));
+    }
+    if (opponentRowsExist) {
+      setOpponentTeam(createTeamState(
+        "opponent",
+        nextType === "possible" ? opponentTeam.formation : match.opponent_formation ?? opponentTeam.formation,
+        nextType === "possible" ? opponentTeam.coach : match.opponent_coach_name ?? opponentTeam.coach,
+        lineups,
+        nextType,
+      ));
+    }
+  }
 
   return (
     <form action={formAction} className="space-y-5">
@@ -450,9 +514,24 @@ export function MatchLineupManager({
       <input type="hidden" name="efcc_coach" value={efccTeam.coach} />
       <input type="hidden" name="opponent_coach" value={opponentTeam.coach} />
       <input type="hidden" name="opponent_name" value={opponentName} />
+      <input type="hidden" name="lineup_type" value={lineupType} />
 
       {state.status === "success" ? <p className="border border-green-200 bg-green-50 p-4 text-sm text-green-900" role="status">{state.message}</p> : null}
       {state.status === "error" ? <p className="border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">{state.message}</p> : null}
+      {confirmState.status === "success" ? <p className="border border-green-200 bg-green-50 p-4 text-sm text-green-900" role="status">{confirmState.message}</p> : null}
+      {confirmState.status === "error" ? <p className="border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">{confirmState.message}</p> : null}
+
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => switchLineupType("possible")} aria-pressed={lineupType === "possible"} className={`border px-4 py-2 text-xs font-bold uppercase ${lineupType === "possible" ? "border-[#da291c] bg-[#da291c] text-white" : "border-neutral-300 bg-white text-neutral-700"}`}>
+          Possible XI
+        </button>
+        <button type="button" onClick={() => switchLineupType("confirmed")} aria-pressed={lineupType === "confirmed"} className={`border px-4 py-2 text-xs font-bold uppercase ${lineupType === "confirmed" ? "border-[#da291c] bg-[#da291c] text-white" : "border-neutral-300 bg-white text-neutral-700"}`}>
+          Confirmed XI
+        </button>
+        <button type="button" onClick={() => switchLineupType("current")} aria-pressed={lineupType === "current"} className={`border px-4 py-2 text-xs font-bold uppercase ${lineupType === "current" ? "border-[#da291c] bg-[#da291c] text-white" : "border-neutral-300 bg-white text-neutral-700"}`}>
+          Live / Current XI
+        </button>
+      </div>
 
       <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700">Opponent team name
         <input value={opponentName} onChange={event => setOpponentName(event.target.value)} required maxLength={160} className="mt-2 block w-full rounded-sm border border-neutral-300 bg-white px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-neutral-900" />
@@ -487,12 +566,30 @@ export function MatchLineupManager({
 
       <section className="match-admin-subpanel">
         <div className="match-admin-panel-heading"><div><p className="match-admin-kicker">Live preview</p><h3>Both teams on one pitch</h3></div></div>
-        <SharedFormationPitch home={sharedHome} away={sharedAway} />
+        <SharedFormationPitch
+          home={sharedHome}
+          away={sharedAway}
+          onPlayerMove={movePreviewPlayer}
+        />
       </section>
 
       <button type="submit" disabled={pending} className="inline-flex min-h-10 items-center justify-center rounded-sm bg-[#da291c] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white disabled:cursor-wait disabled:opacity-60">
         {pending ? "Saving lineup…" : "Save lineup"}
       </button>
+      {lineupType === "possible" ? (
+        <button
+          type="button"
+          disabled={confirming}
+          onClick={() => {
+            const data = new FormData();
+            data.set("match_id", match.id);
+            confirmAction(data);
+          }}
+          className="ml-3 inline-flex min-h-10 items-center justify-center rounded-sm border border-[#da291c] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#a71916] disabled:cursor-wait disabled:opacity-60"
+        >
+          {confirming ? "Confirming…" : "Copy Possible XI to Confirmed XI"}
+        </button>
+      ) : null}
     </form>
   );
 }

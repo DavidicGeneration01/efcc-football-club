@@ -32,18 +32,12 @@ export default async function AdminVideosPage({
   const supabase = await createClient();
   const [
     { data: videos, error: videosError },
-    { data: events, error: eventsError },
     params,
   ] = await Promise.all([
     loadAdminVideos(supabase),
-    supabase.from("livestream_events")
-      .select("id,youtube_broadcast_id,title,description,scheduled_start_at,scheduled_end_at,visibility,cms_status,lifecycle_status,match_id,replay_video_item_id")
-      .order("scheduled_start_at", { ascending: false })
-      .limit(100),
     searchParams,
   ]);
   if (videosError) throw new Error(`Could not load YouTube videos: ${videosError.message}`);
-  if (eventsError) throw new Error(`Could not load livestream events: ${eventsError.message}`);
 
   const matchResult = staffRole === "media_manager"
     ? { data: [], error: null }
@@ -53,24 +47,9 @@ export default async function AdminVideosPage({
       .limit(200);
   if (matchResult.error) throw new Error(`Could not load match choices for video associations: ${matchResult.error.message}`);
 
-  const replayIds = [...new Set((events ?? [])
-    .map(event => event.replay_video_item_id)
-    .filter((id): id is string => Boolean(id)))];
-  const replayResult = replayIds.length
-    ? await supabase.from("video_library_items")
-      .select("id,youtube_video_id,title,description,thumbnail_url,thumbnail_source,thumbnail_media_id,processing_status,cms_status,visibility")
-      .in("id", replayIds)
-    : { data: [], error: null };
-  if (replayResult.error) throw new Error(`Could not load livestream archive details: ${replayResult.error.message}`);
-  const replayById = new Map((replayResult.data ?? []).map(replay => [replay.id, replay]));
-
   return (
     <YoutubeAdmin
       initialVideos={videos ?? []}
-      initialEvents={(events ?? []).map(event => ({
-        ...event,
-        replay: event.replay_video_item_id ? replayById.get(event.replay_video_item_id) ?? null : null,
-      }))}
       initialMatches={matchResult.data ?? []}
       notice={params.youtube}
     />

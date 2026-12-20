@@ -29,6 +29,12 @@ function eventDescription(event: {
   if (event.event_type === "yellow_card") return `${name} · Yellow card`;
   if (event.event_type === "red_card") return `${name} · Red card`;
   if (event.event_type === "substitution") return `${name} replaced by ${event.related_player_name || "substitute"}`;
+  if (event.event_type === "own_goal") return `${name} scored an own goal`;
+  if (event.event_type === "half_time") return "Half-time";
+  if (event.event_type === "full_time") return "Full-time";
+  if (event.event_type === "formation_change") return "Formation changed";
+  if (event.event_type === "position_change") return "Player position changed";
+  if (event.event_type === "coach_change") return "Coach or manager changed";
   return event.note || "Match event";
 }
 
@@ -41,9 +47,8 @@ export default async function MatchDetailsPage({
   const data = await getPublicMatchDetails(id);
   if (!data) notFound();
 
-  const { match, events, lineups, statistics, playerStatistics, photos, highlight, videos, liveEvents, players } = data;
+  const { match, events, lineups, statistics, playerStatistics, photos, highlight, videos, players } = data;
   const live = match.status === "live" || match.status === "half_time";
-  const broadcastLive = liveEvents.some(event => event.lifecycle_status === "live");
   const playerById = new Map(players.map(player => [player.id, player]));
   const efccStats = statistics.find(stat => stat.team_side === "efcc");
   const opponentStats = statistics.find(stat => stat.team_side === "opponent");
@@ -95,66 +100,10 @@ export default async function MatchDetailsPage({
               Competition table <span aria-hidden>↗</span>
             </Link>
           ) : null}
-          <LiveMatchRefresh
-            active={live || broadcastLive}
-            message={broadcastLive && !live ? "Broadcast availability is checked every 30 seconds." : "Live match updates are checked every 30 seconds."}
-          />
+          <LiveMatchRefresh active={live} message="Live match updates are checked every 30 seconds." />
         </section>
 
         <div className="match-centre-main match-detail-main">
-          {liveEvents.length ? (
-            <section className="match-content-section" aria-labelledby="match-live-coverage">
-              <div className="match-section-heading">
-                <div><p className="match-section-kicker">EFCC Live</p><h2 id="match-live-coverage">Broadcast coverage</h2></div>
-              </div>
-              <div className="grid gap-5">
-                {liveEvents.map(event => (
-                  <article key={event.id} className="overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#242424] via-[#111] to-[#5a100b] p-5 text-white shadow-[0_22px_50px_rgba(17,17,17,.22)]">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <h3 className="text-lg font-bold">{event.title}</h3>
-                      <span className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-[.15em] ${event.lifecycle_status === "live" ? "border-red-300/50 bg-red-600/20 text-red-100" : "border-white/20 bg-white/10 text-neutral-200"}`}>
-                        Broadcast {event.lifecycle_status === "testing" ? "starting" : event.lifecycle_status}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-sm text-neutral-300">{event.description}</p>
-                    <p className="mt-2 text-xs text-neutral-400">
-                      Match status: {match.status.replace("_", " ")} · Scheduled: {formatMatchKickoff(event.scheduled_start_at, "full")}
-                    </p>
-                    {event.lifecycle_status === "live" ? (
-                      <div className="mt-4 aspect-video overflow-hidden rounded-xl border border-white/15 bg-black">
-                        <iframe
-                          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(event.youtube_broadcast_id)}`}
-                          title={`${event.title} live broadcast`}
-                          loading="lazy"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                          referrerPolicy="strict-origin-when-cross-origin"
-                          allowFullScreen
-                          className="h-full w-full"
-                        />
-                      </div>
-                    ) : event.replay_video_id ? (
-                      <div className="mt-4 aspect-video overflow-hidden rounded-xl border border-white/15 bg-black">
-                        <iframe
-                          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(event.replay_video_id)}`}
-                          title={`${event.title} replay`}
-                          loading="lazy"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                          referrerPolicy="strict-origin-when-cross-origin"
-                          allowFullScreen
-                          className="h-full w-full"
-                        />
-                      </div>
-                    ) : event.lifecycle_status === "ended" ? (
-                      <p className="mt-4 rounded-lg border border-white/15 bg-white/5 p-4 text-sm text-neutral-200">
-                        The broadcast has ended. The replay will appear here after YouTube confirms processing and staff publish it.
-                      </p>
-                    ) : null}
-                  </article>
-                ))}
-              </div>
-            </section>
-          ) : null}
-
           <section className="match-content-section">
             <div className="match-section-heading">
               <div><p className="match-section-kicker">Matchday timeline</p><h2>Events</h2></div>

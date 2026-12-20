@@ -34,9 +34,8 @@ export function StoreHeaderActions() {
 
   return (
     <div className="customer-header-actions">
-      <Link href="/account/login" className="header-signin">
+      <Link href="/account/login" className="header-signin" aria-label="Sign in or create an account">
         <UserRound size={18} strokeWidth={2.2} aria-hidden />
-        <span>Sign in</span>
       </Link>
       <Link href="/shop" className="header-bag" aria-label={`Official Store${cartCount ? `, shopping bag with ${cartCount} ${cartCount === 1 ? "item" : "items"}` : ", sign in or register to shop"}`}>
         <ShoppingBag size={19} strokeWidth={2} aria-hidden />

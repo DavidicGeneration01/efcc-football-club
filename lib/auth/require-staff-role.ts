@@ -9,7 +9,7 @@ function isStaffRole(role: string): role is StaffRole {
   return staffRoles.some(staffRole => staffRole === role);
 }
 
-export async function requireStaffRole(
+export async function requireStaffSession(
   allowedRoles: readonly StaffRole[],
   unauthorizedDestination = "/admin/login?error=unauthorized"
 ) {
@@ -31,7 +31,15 @@ export async function requireStaffRole(
     redirect(unauthorizedDestination);
   }
 
-  return roleRecord.role;
+  return { role: roleRecord.role, user: authData.user };
+}
+
+export async function requireStaffRole(
+  allowedRoles: readonly StaffRole[],
+  unauthorizedDestination = "/admin/login?error=unauthorized"
+) {
+  const { role } = await requireStaffSession(allowedRoles, unauthorizedDestination);
+  return role;
 }
 
 export const allStaffRoles: readonly StaffRole[] = staffRoles;

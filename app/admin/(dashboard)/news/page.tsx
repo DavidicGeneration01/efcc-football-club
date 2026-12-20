@@ -11,15 +11,15 @@ const dateFormatter = new Intl.DateTimeFormat("en-NG", {
 });
 
 const notices: Record<string, { tone: "success" | "error"; message: string }> = {
-  created: { tone: "success", message: "Article created." },
-  saved: { tone: "success", message: "Article saved." },
-  published: { tone: "success", message: "Article published successfully." },
-  unpublished: { tone: "success", message: "Article unpublished successfully." },
-  invalid: { tone: "error", message: "The requested article action was invalid." },
-  "not-found": { tone: "error", message: "The requested article or category was not found." },
-  "action-error": { tone: "error", message: "The article could not be updated. Check access and try again." },
+  created: { tone: "success", message: "Blog post created." },
+  saved: { tone: "success", message: "Blog post saved." },
+  published: { tone: "success", message: "Blog post published successfully." },
+  unpublished: { tone: "success", message: "Blog post unpublished successfully." },
+  invalid: { tone: "error", message: "The requested blog post action was invalid." },
+  "not-found": { tone: "error", message: "The requested blog post or category was not found." },
+  "action-error": { tone: "error", message: "The blog post could not be updated. Check access and try again." },
   "category-saved": { tone: "success", message: "Category saved." },
-  "category-deleted": { tone: "success", message: "Category deleted. Its articles are now uncategorized." },
+  "category-deleted": { tone: "success", message: "Category deleted. Its blog posts are now uncategorized." },
   "category-invalid": { tone: "error", message: "The category details are invalid." },
   "category-duplicate": { tone: "error", message: "A category already uses that name or slug." },
   "category-error": { tone: "error", message: "The category could not be saved. Check access and try again." }
@@ -61,7 +61,7 @@ export default async function AdminNewsPage({
   const totalPages = Math.max(1, Math.ceil((count ?? 0) / NEWS_PAGE_SIZE));
   const notice = params.notice
     ? params.notice === "publish-error" && params.detail
-      ? { tone: "error" as const, message: `Article could not be published: ${params.detail}` }
+      ? { tone: "error" as const, message: `Blog post could not be published: ${params.detail}` }
       : notices[params.notice]
     : undefined;
 
@@ -69,14 +69,14 @@ export default async function AdminNewsPage({
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">News &amp; Editorial</p>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Articles</h1>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Blogging</p>
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Blog posts</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-neutral-600">
-            Create and manage editorial content. Public pages show only published articles.
+            Create and manage blog content. Public pages show published posts only.
           </p>
         </div>
         <Link href="/admin/news/new" className="bg-[#da291c] px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-white hover:bg-[#b51f17]">
-          Create article
+          Create blog post
         </Link>
       </div>
 
@@ -142,7 +142,7 @@ export default async function AdminNewsPage({
                 </Link>
                 {article.status === "published" ? (
                   <>
-                    <Link href={`/news/${article.slug}`} className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-neutral-600 hover:bg-neutral-100">
+                    <Link href={`/blog/${article.slug}`} className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-neutral-600 hover:bg-neutral-100">
                       View
                     </Link>
                     <NewsStatusAction id={article.id} published />
@@ -156,12 +156,12 @@ export default async function AdminNewsPage({
         </div>
       ) : (
         <div className="mt-5 border border-dashed border-neutral-300 bg-white p-8 text-sm leading-6 text-neutral-600">
-          No articles match these filters. Create an article to begin, or adjust the selected filters.
+          No blog posts match these filters. Create a post to begin, or adjust the selected filters.
         </div>
       )}
 
       {totalPages > 1 ? (
-        <nav aria-label="Article list pages" className="mt-6 flex items-center justify-between border-t border-neutral-200 pt-4 text-sm">
+        <nav aria-label="Blog post list pages" className="mt-6 flex items-center justify-between border-t border-neutral-200 pt-4 text-sm">
           {page > 1 ? (
             <Link href={{ pathname: "/admin/news", query: { page: page - 1, ...(status ? { status } : {}), ...(categoryId ? { category: categoryId } : {}) } }} className="font-bold text-[#b51f17]">
               ← Previous

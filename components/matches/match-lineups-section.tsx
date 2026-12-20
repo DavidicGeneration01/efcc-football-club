@@ -85,6 +85,18 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
     lineups,
     playerNames,
     isHome: efccAtHome,
+    lineupType: "current",
+  });
+  const efccConfirmedFallback = buildManualTeamLineup({
+    teamSide: "efcc",
+    teamName: "EFCC FC",
+    logo: "/image/club/efcc-logo.webp.webp",
+    formation: match.efcc_formation,
+    coach: match.efcc_coach_name ?? null,
+    lineups,
+    playerNames,
+    isHome: efccAtHome,
+    lineupType: "confirmed",
   });
   const opponentLineup = buildManualTeamLineup({
     teamSide: "opponent",
@@ -95,6 +107,18 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
     lineups,
     playerNames,
     isHome: !efccAtHome,
+    lineupType: "current",
+  });
+  const opponentConfirmedFallback = buildManualTeamLineup({
+    teamSide: "opponent",
+    teamName: match.opponent,
+    logo: match.opponent_crest_media_id ? `/api/media/${match.opponent_crest_media_id}` : null,
+    formation: match.opponent_formation,
+    coach: match.opponent_coach_name ?? null,
+    lineups,
+    playerNames,
+    isHome: !efccAtHome,
+    lineupType: "confirmed",
   });
   const home: TeamDisplay = {
     name: homeIsEfcc === true ? "EFCC FC" : homeIsEfcc === false ? match.opponent : "Home team",
@@ -103,7 +127,11 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
       : homeIsEfcc === false && match.opponent_crest_media_id
         ? `/api/media/${match.opponent_crest_media_id}`
         : result.home?.logo ?? null,
-    lineup: result.home?.startingStatus === "ready" ? result.home : efccAtHome ? efccLineup : opponentLineup,
+    lineup: result.home?.startingStatus === "ready"
+      ? result.home
+      : efccAtHome
+        ? (efccLineup.startingStatus === "ready" ? efccLineup : efccConfirmedFallback)
+        : (opponentLineup.startingStatus === "ready" ? opponentLineup : opponentConfirmedFallback),
     isHome: true,
   };
   const away: TeamDisplay = {
@@ -113,7 +141,11 @@ export async function MatchLineupsSection({ match, lineups, players }: MatchLine
       : awayIsEfcc === false && match.opponent_crest_media_id
         ? `/api/media/${match.opponent_crest_media_id}`
         : result.away?.logo ?? null,
-    lineup: result.away?.startingStatus === "ready" ? result.away : efccAtHome ? opponentLineup : efccLineup,
+    lineup: result.away?.startingStatus === "ready"
+      ? result.away
+      : efccAtHome
+        ? (opponentLineup.startingStatus === "ready" ? opponentLineup : opponentConfirmedFallback)
+        : (efccLineup.startingStatus === "ready" ? efccLineup : efccConfirmedFallback),
     isHome: false,
   };
   const homeReady = home.lineup?.startingStatus === "ready";

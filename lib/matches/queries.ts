@@ -4,7 +4,6 @@ import type {
   CompetitionRecord,
   MatchEventRecord,
   MatchLineupRecord,
-  MatchLiveEventRecord,
   MatchMediaRecord,
   MatchPlayerStatisticsRecord,
   MatchRecord,
@@ -42,7 +41,7 @@ const eventFields = [
 const lineupFields = [
   "id", "match_id", "team_side", "player_id", "player_name", "shirt_number",
   "position", "is_starter", "is_captain", "display_order",
-  "grid_position",
+  "grid_position", "pitch_x", "pitch_y", "lineup_type", "is_on_pitch", "active_status",
 ].join(",");
 
 const statisticFields = [
@@ -201,7 +200,6 @@ export async function getPublicMatchDetails(id: string) {
     mediaResult,
     videoResult,
     matchVideosResult,
-    livestreamsResult,
   ] =
     await Promise.all([
       match.competition_id
@@ -222,16 +220,11 @@ export async function getPublicMatchDetails(id: string) {
         .order("display_order", { ascending: true })
         .order("published_at", { ascending: false })
         .overrideTypes<PublicMatchVideoRecord[], { merge: false }>(),
-      supabase.from("public_livestream_events")
-        .select("id,youtube_broadcast_id,title,description,scheduled_start_at,lifecycle_status,actual_start_at,actual_end_at,match_id,replay_video_id,replay_title,replay_thumbnail_url,replay_thumbnail_source,replay_thumbnail_media_id,replay_processing_status")
-        .eq("match_id", id)
-        .order("scheduled_start_at", { ascending: false })
-        .overrideTypes<MatchLiveEventRecord[], { merge: false }>(),
     ]);
 
   const results = [
     competitionResult, eventsResult, lineupsResult, statsResult, playerStatsResult,
-    mediaResult, videoResult, matchVideosResult, livestreamsResult,
+    mediaResult, videoResult, matchVideosResult,
   ];
   const failure = results.find(result => result.error);
   if (failure?.error) throw new MatchQueryError(`Could not load match content: ${failure.error.message}`);
@@ -277,7 +270,6 @@ export async function getPublicMatchDetails(id: string) {
     photos: (mediaResult.data ?? []).filter(photo => visibleMediaIds.has(photo.media_id)),
     highlight: videoResult.data as MatchVideoRecord | null,
     videos: matchVideosResult.data ?? [],
-    liveEvents: livestreamsResult.data ?? [],
     players: playerResult.data ?? [],
   };
 }

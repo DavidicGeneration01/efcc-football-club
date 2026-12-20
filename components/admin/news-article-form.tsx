@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import {
   createAndPublishNewsAction,
   createNewsDraftAction,
@@ -13,6 +13,7 @@ import {
 import { SharedMediaUpload } from "@/components/admin/shared-media-upload";
 import { NewsStatusAction } from "@/components/admin/news-status-actions";
 import { parseNewsContent, serializeNewsContent, type NewsContentBlock } from "@/lib/news/content";
+import { applyTextFormatting, type TextFormat } from "@/lib/text-formatting";
 import type { NewsCategory } from "@/lib/news/queries";
 
 const initialState: NewsSaveState = { status: "idle", message: "" };
@@ -41,6 +42,7 @@ export function NewsArticleForm({
 }) {
   const initialBlocks = parseNewsContent(article.body);
   const [blocks, setBlocks] = useState<NewsContentBlock[]>(initialBlocks);
+  const textareasRef = useRef<Array<HTMLTextAreaElement | null>>([]);
   const [featuredMediaId, setFeaturedMediaId] = useState(() => {
     const savedMediaId = article.featured_image?.match(/\/api\/(?:admin\/)?news-media\/([0-9a-f-]{36})$/i)?.[1];
     const savedImage = initialBlocks.find((block): block is Extract<NewsContentBlock, { type: "image" }> =>
@@ -68,6 +70,19 @@ export function NewsArticleForm({
     setBlocks(current => current.map((block, blockIndex) => blockIndex === index && block.type === "text"
       ? { ...block, text }
       : block));
+  }
+
+  function formatText(index: number, format: TextFormat) {
+    const block = blocks[index];
+    const textarea = textareasRef.current[index];
+    if (block?.type !== "text" || !textarea) return;
+
+    const formatted = applyTextFormatting(block.text, textarea.selectionStart, textarea.selectionEnd, format);
+    updateText(index, formatted.text);
+    requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.setSelectionRange(formatted.selectionStart, formatted.selectionEnd);
+    });
   }
 
   function updateImage(index: number, field: "caption" | "alt", value: string) {
@@ -102,21 +117,21 @@ export function NewsArticleForm({
       <input type="hidden" name="body" value={serializeNewsContent(blocks)} />
       {notice ? (
         <p className={`border p-4 text-sm ${
-          notice.startsWith("Article could not")
+          notice.startsWith("Blog post could not")
             ? "border-red-200 bg-red-50 text-red-800"
             : "border-green-200 bg-green-50 text-green-900"
-        }`} role={notice.startsWith("Article could not") ? "alert" : "status"}>
+        }`} role={notice.startsWith("Blog post could not") ? "alert" : "status"}>
           {notice === "draft-saved" ? "Draft saved successfully"
-            : notice === "published" ? "Article published successfully"
-              : notice === "unpublished" ? "Article unpublished successfully"
-                : notice === "unpublish-error" ? "Article could not be unpublished. Check your access and try again."
+            : notice === "published" ? "Blog post published successfully"
+              : notice === "unpublished" ? "Blog post unpublished successfully"
+                : notice === "unpublish-error" ? "Blog post could not be unpublished. Check your access and try again."
                   : notice}
         </p>
       ) : null}
       {activeError ? <p className="border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">{activeError.message}</p> : null}
 
       <div>
-        <label htmlFor="news-title" className="block text-sm font-bold">Article title</label>
+        <label htmlFor="news-title" className="block text-sm font-bold">Blog post title</label>
         <input id="news-title" name="title" type="text" required maxLength={160} value={title} onChange={event => setTitle(event.currentTarget.value)} disabled={pending}
           className="mt-2 w-full border border-neutral-300 bg-white px-4 py-3 text-sm focus:border-[#da291c] focus:outline-none" />
       </div>
@@ -147,7 +162,7 @@ export function NewsArticleForm({
       <section aria-labelledby="article-content-heading" className="border border-neutral-200 bg-neutral-50 p-4 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Article content</p>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Blog post content</p>
             <h2 id="article-content-heading" className="mt-2 text-xl font-extrabold">Text and images</h2>
           </div>
           <button type="button" disabled={pending} onClick={() => setBlocks(current => [...current, { type: "text", text: "" }])}
@@ -160,11 +175,32 @@ export function NewsArticleForm({
           {blocks.map((block, index) => (
             <div key={index} className="border border-neutral-200 bg-white p-4">
               {block.type === "text" ? (
-                <label className="block text-sm font-bold">
-                  Text block {index + 1}
-                  <textarea rows={8} value={block.text} onChange={event => updateText(index, event.currentTarget.value)} disabled={pending}
-                    className="mt-2 w-full resize-y border border-neutral-300 px-4 py-3 text-sm leading-7 font-normal focus:border-[#da291c] focus:outline-none" />
-                </label>
+                <div>
+                  <label htmlFor={`news-text-${index}`} className="block text-sm font-bold">Text block {index + 1}</label>
+                  <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={`Format text block ${index + 1}`}>
+                    <button type="button" onClick={() => formatText(index, "bold")} disabled={pending} className="border border-neutral-300 bg-white px-3 py-2 text-xs font-bold hover:border-[#da291c] disabled:opacity-50">
+                      <strong>B</strong> Bold
+                    </button>
+                    <button type="button" onClick={() => formatText(index, "italic")} disabled={pending} className="border border-neutral-300 bg-white px-3 py-2 text-xs font-bold hover:border-[#da291c] disabled:opacity-50">
+                      <em>I</em> Italic
+                    </button>
+                    <button type="button" onClick={() => formatText(index, "heading")} disabled={pending} className="border border-neutral-300 bg-white px-3 py-2 text-xs font-bold hover:border-[#da291c] disabled:opacity-50">
+                      H2 Heading
+                    </button>
+                  </div>
+                  <textarea
+                    id={`news-text-${index}`}
+                    ref={element => { textareasRef.current[index] = element; }}
+                    rows={8}
+                    value={block.text}
+                    onChange={event => updateText(index, event.currentTarget.value)}
+                    disabled={pending}
+                    className="mt-2 w-full resize-y border border-neutral-300 px-4 py-3 text-sm leading-7 focus:border-[#da291c] focus:outline-none"
+                  />
+                  <p className="mt-2 text-xs leading-5 text-neutral-500">
+                    Select text before choosing Bold or Italic. Heading formats the current line. Text is stored safely; HTML is not accepted.
+                  </p>
+                </div>
               ) : (
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-[#b51f17]">Image block {index + 1}</p>
@@ -257,7 +293,7 @@ export function NewsArticleForm({
               <input type="hidden" name="seoDescription" value={seoDescription} />
               <button type="submit" disabled={pending}
                 className="bg-[#da291c] px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-white hover:bg-[#b51f17] disabled:opacity-50">
-                {publishPending ? "Publishing..." : "Publish article"}
+                {publishPending ? "Publishing..." : "Publish blog post"}
               </button>
             </form>
           </>
@@ -288,7 +324,7 @@ export function NewsArticleForm({
               <input type="hidden" name="seoDescription" value={seoDescription} />
               <button type="submit" disabled={pending}
                 className="bg-[#da291c] px-5 py-3 text-xs font-bold uppercase tracking-[.12em] text-white hover:bg-[#b51f17] disabled:opacity-50">
-                {createPublishPending ? "Publishing..." : "Publish article"}
+                {createPublishPending ? "Publishing..." : "Publish blog post"}
               </button>
             </form>
           </>

@@ -19,6 +19,7 @@ export type ManualLineupInput = {
   lineups: MatchLineupRecord[];
   playerNames: Map<string, string>;
   isHome: boolean;
+  lineupType?: "possible" | "confirmed" | "current";
 };
 
 function playerName(row: MatchLineupRecord, playerNames: Map<string, string>) {
@@ -51,8 +52,10 @@ export function buildManualTeamLineup({
   lineups,
   playerNames,
   isHome,
+  lineupType = "confirmed",
 }: ManualLineupInput): ApiFootballTeamLineup {
-  const teamRows = lineups.filter(row => row.team_side === teamSide);
+  const teamRows = lineups.filter(row => row.team_side === teamSide
+    && (row.lineup_type ?? "confirmed") === lineupType);
   const starters = teamRows.filter(row => row.is_starter);
   const substitutes = teamRows.filter(row => !row.is_starter);
   const slots = formationSlots(formation);
@@ -74,7 +77,9 @@ export function buildManualTeamLineup({
     && validFormation && validGridPositions && uniqueGridPositions && validSlotGridPositions) {
     for (const row of starters) {
       const player = parseManualPlayer(row, playerNames);
-      const position = gridPositionToPercent(row.grid_position, formation, isHome);
+      const position = typeof row.pitch_x === "number" && typeof row.pitch_y === "number"
+        ? { leftPercent: row.pitch_x, topPercent: row.pitch_y }
+        : gridPositionToPercent(row.grid_position, formation, isHome);
       if (!player || !position) {
         startingStatus = "grid-unavailable";
         break;

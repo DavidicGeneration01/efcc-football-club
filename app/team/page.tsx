@@ -78,12 +78,12 @@ export default async function TeamPage({
 
             {hasProfiles ? (
               isStaffSection ? (
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {staff.map(member => <TeamStaffCard key={member.id} staff={member} />)}
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {staff.map((member, index) => <TeamStaffCard key={member.id} staff={member} priority={index === 0} />)}
                 </div>
               ) : (
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {players.map(player => <PlayerCard key={player.id} player={player} />)}
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {players.map((player, index) => <PlayerCard key={player.id} player={player} priority={index === 0} />)}
                 </div>
               )
             ) : (

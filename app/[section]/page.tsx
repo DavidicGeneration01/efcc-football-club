@@ -1,18 +1,16 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import Image from "next/image";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { PublicGallery } from "@/components/gallery/public-gallery";
 import { PublicYoutubeMedia } from "@/components/media/public-youtube-media";
 import Link from "next/link";
-import { ClubHistoryTimeline, ClubHonourCard, ClubOfficialCard } from "@/components/club/club-components";
-import { ProfileBiography } from "@/components/team/profile-biography";
+import { ClubHonourCard } from "@/components/club/club-components";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabaseEnv } from "@/lib/supabase/env";
 import {
-  getPublicClubHistory,
   getPublicClubHonours,
-  getPublicClubOfficials,
   getPublicClubProfile
 } from "@/lib/club/queries";
 
@@ -22,7 +20,7 @@ const pages: Record<string, { title: string; intro: string; label: string }> = {
   club: { title: "The club", intro: "The official website of EFCC Football Club, Garki Area 3, Abuja, Nigeria.", label: "ABOUT EFCC" },
   matches: { title: "Match centre", intro: "Fixtures, results, match reports and updates from the team.", label: "FOLLOW THE ACTION" },
   transfers: { title: "Transfers", intro: "Confirmed player arrivals, departures and club announcements.", label: "SQUAD UPDATES" },
-  media: { title: "Media centre", intro: "Videos, interviews, match highlights and live coverage.", label: "WATCH & EXPLORE" },
+  media: { title: "Videos", intro: "Training videos and videos from previous matches published by EFCC Football Club.", label: "RESOURCES" },
   gallery: { title: "Photo gallery", intro: "Moments from matches, training, tournaments and club events.", label: "THROUGH THE LENS" },
   honours: { title: "Honours", intro: "Celebrating the trophies, tournaments and achievements in our history.", label: "OUR HISTORY" },
   shop: { title: "Official store", intro: "Discover official EFCC Football Club jerseys and merchandise.", label: "WEAR THE COLOURS" },
@@ -30,91 +28,99 @@ const pages: Record<string, { title: string; intro: string; label: string }> = {
 };
 
 async function ClubAboutContent() {
-  const [profile, officials, milestones] = await Promise.all([
-    getPublicClubProfile(),
-    getPublicClubOfficials(),
-    getPublicClubHistory()
-  ]);
-  const groupOrder = ["ownership", "board", "executive", "administration"];
-  const previewOfficials = [...officials]
-    .sort((a, b) => groupOrder.indexOf(a.leadership_group) - groupOrder.indexOf(b.leadership_group))
-    .slice(0, 4);
+  const profile = await getPublicClubProfile();
+  const excerpt = (text: string | null | undefined, fallback: string) => {
+    if (!text?.trim()) return fallback;
+    const plainText = text.replace(/^#{1,6}\s*/gm, "").replace(/\*/g, "").replace(/\s+/g, " ").trim();
+    return plainText.length > 145 ? `${plainText.slice(0, 142).trimEnd()}...` : plainText;
+  };
+  const cards = [
+    {
+      number: "01",
+      label: "ABOUT EFCC",
+      title: "Club profile",
+      description: excerpt(profile?.introduction, "The approved club introduction will appear here when published."),
+      href: "/club/profile",
+      image: "/image/club/Club-Profile.jpeg",
+      position: "center 43%"
+    },
+    {
+      number: "02",
+      label: "OUR STORY",
+      title: "Historical background",
+      description: excerpt(profile?.historical_background, "Read the club's published historical background."),
+      href: "/club/story",
+      image: "/image/club/Historical-Background.jpeg",
+      position: "center 65%"
+    },
+    {
+      number: "03",
+      label: "OUR PRINCIPLES",
+      title: "Vision, mission & values",
+      description: excerpt(profile?.mission, "Explore the club's published vision, mission, values and philosophy."),
+      href: "/club/values",
+      image: "/image/club/Vision-Future.jpeg",
+      position: "center 78%"
+    },
+    {
+      number: "04",
+      label: "MILESTONES",
+      title: "Club history",
+      description: "Explore approved milestones and stories from the club's history.",
+      href: "/club/history",
+      image: "/image/club/Club-History.jpeg",
+      position: "center 55%"
+    },
+    {
+      number: "05",
+      label: "LEADERSHIP",
+      title: "Club leadership",
+      description: "Meet the people represented in the club's published leadership directory.",
+      href: "/club/leadership",
+      image: "/image/club/the-club-navigation-card.svg",
+      position: "center 35%"
+    }
+  ];
 
   return (
-    <div className="section-content space-y-16">
-      <section className="grid gap-5 lg:grid-cols-[.8fr_1.2fr]">
-        <article className="border border-neutral-200 bg-white p-7 sm:p-9">
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Club profile</p>
-          <h2 className="mt-3 text-2xl font-bold uppercase text-neutral-950 sm:text-3xl">
-            {profile?.club_name || "Official club profile"}
-          </h2>
-          {profile?.introduction ? (
-            <ProfileBiography biography={profile.introduction} />
-          ) : (
-            <p className="mt-4 text-sm leading-7 text-neutral-600">Approved club introduction has not yet been published.</p>
-          )}
-        </article>
-        <article className="border border-neutral-200 bg-neutral-50 p-7 sm:p-9">
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Historical background</p>
-          {profile?.historical_background ? (
-            <ProfileBiography biography={profile.historical_background} />
-          ) : (
-            <p className="mt-4 text-sm leading-7 text-neutral-600">Approved historical information has not yet been published.</p>
-          )}
-        </article>
-      </section>
-
-      <section className="grid gap-5 md:grid-cols-2">
-        {[
-          ["Vision", profile?.vision],
-          ["Mission", profile?.mission],
-          ["Core values", profile?.core_values?.join("\n")],
-          ["Club philosophy", profile?.philosophy]
-        ].map(([title, content]) => (
-          <article key={title} className="border border-neutral-200 bg-white p-6 sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">The club</p>
-            <h2 className="mt-2 text-xl font-bold uppercase text-neutral-950">{title}</h2>
-            {content ? (
-              title === "Core values" && profile?.core_values?.length ? (
-                <ul className="mt-4 space-y-2 text-sm leading-6 text-neutral-700">
-                  {profile.core_values.map((value, index) => <li key={`${value}-${index}`} className="border-t border-neutral-100 pt-2">{value}</li>)}
-                </ul>
-              ) : <ProfileBiography biography={content} />
-            ) : (
-              <p className="mt-4 text-sm leading-7 text-neutral-600">Approved content has not yet been published.</p>
-            )}
-          </article>
-        ))}
-      </section>
-
-      <section aria-labelledby="club-history-heading">
-        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Our story</p>
-            <h2 id="club-history-heading" className="mt-2 text-2xl font-bold uppercase text-neutral-950 sm:text-3xl">Club history</h2>
-          </div>
-        </div>
-        <ClubHistoryTimeline milestones={milestones} />
-      </section>
-
-      <section aria-labelledby="club-leadership-preview">
-        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Leadership and administration</p>
-            <h2 id="club-leadership-preview" className="mt-2 text-2xl font-bold uppercase text-neutral-950 sm:text-3xl">The people behind the club</h2>
-          </div>
-          <Link href="/club/leadership" className="text-xs font-bold uppercase tracking-wider text-[#b51f17] hover:underline">
-            View leadership directory
+    <div className="section-content">
+      <div className="mb-8 max-w-2xl">
+        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Discover EFCC</p>
+        <h2 className="mt-2 text-2xl font-extrabold uppercase tracking-tight text-neutral-950 sm:text-3xl">Inside the club</h2>
+        <p className="mt-3 text-sm leading-7 text-neutral-600">Choose a story to explore the club&apos;s published profile, principles, history and leadership.</p>
+      </div>
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {cards.map(card => (
+          <Link
+            key={card.href}
+            href={card.href}
+            className="group block overflow-hidden border border-neutral-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-neutral-300 hover:shadow-[0_18px_40px_rgba(17,17,17,.12)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#da291c]"
+          >
+            <article>
+              <div className="relative aspect-[16/9] overflow-hidden bg-[#151515]">
+                <Image
+                  src={card.image}
+                  alt=""
+                  fill
+                  sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  style={{ objectPosition: card.position }}
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/10" aria-hidden="true" />
+                <span className="absolute left-5 top-5 text-xs font-extrabold tracking-[.18em] text-[#ffaaa1]">{card.number}</span>
+                <span className="absolute bottom-5 left-5 text-[10px] font-bold uppercase tracking-[.18em] text-white">{card.label}</span>
+              </div>
+              <div className="border-t-2 border-[#da291c] p-5 sm:p-6">
+                <h3 className="text-lg font-extrabold uppercase tracking-tight text-neutral-950 sm:text-xl">{card.title}</h3>
+                <p className="mt-3 min-h-12 text-sm leading-6 text-neutral-600">{card.description}</p>
+                <span className="mt-5 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.12em] text-[#b51f17]">
+                  Discover more <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+                </span>
+              </div>
+            </article>
           </Link>
-        </div>
-        {previewOfficials.length ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {previewOfficials.map(official => <ClubOfficialCard key={official.id} official={official} />)}
-          </div>
-        ) : (
-          <p className="border border-dashed border-neutral-300 bg-neutral-50 p-6 text-sm leading-6 text-neutral-600">No approved leadership profiles have been published.</p>
-        )}
-      </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -208,10 +214,24 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   return <>
     <SiteHeader />
     <main>
-      <section className="section-hero bg-[#151515] px-6 py-28 text-white md:py-36">
-        <div className="mx-auto max-w-[1384px]">
+      <section className={`relative isolate overflow-hidden px-6 text-white ${section === "club" ? "min-h-[320px] bg-[#090b12] py-20 md:min-h-[380px] md:py-24" : "section-hero bg-[#151515] py-28 md:py-36"}`}>
+        {section === "club" ? (
+          <>
+            <Image
+              src="/image/club/the-club-navigation-card.svg"
+              alt=""
+              fill
+              sizes="100vw"
+              className="object-cover opacity-35"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/35" aria-hidden="true" />
+          </>
+        ) : null}
+        <div className="relative mx-auto max-w-[1384px]">
           <p className="text-xs font-bold tracking-[.2em] text-[#ffaaa1]">{page.label}</p>
-          <h1 className="mt-5 uppercase leading-none">{page.title}</h1>
+          <h1 className={`mt-5 uppercase ${section === "club" ? "max-w-4xl text-4xl font-extrabold leading-[.95] tracking-[-.05em] sm:text-6xl md:text-7xl" : "leading-none"}`}>
+            {section === "club" ? "The club" : page.title}
+          </h1>
           <p className="mt-6 max-w-2xl text-base leading-7 text-neutral-300">{page.intro}</p>
         </div>
       </section>
@@ -229,24 +249,21 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
             <PublicGallery />
           </Suspense>
         ) : section === "media" ? (
-          <div className="space-y-16">
-            <nav aria-label="Media centre categories" className="section-content flex flex-wrap gap-2">
+          <div className="space-y-10">
+            <nav aria-label="Video categories" className="section-content flex flex-wrap gap-2">
               {[
-                ["Training Photos", "#gallery-training"],
-                ["Match Day Photos", "#gallery-matchday"],
                 ["Training Videos", "#youtube-training"],
-                ["Match Videos", "#youtube-match_highlights"],
-                ["EFCC Live", "#public-efcc-live"],
+                ["Previous Match Videos", "#youtube-match_highlights"],
               ].map(([label, href]) => (
                 <a key={href} href={href} className="rounded-full border border-neutral-300 bg-white px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-neutral-700 transition hover:border-[#da291c] hover:bg-[#da291c] hover:text-white">
                   {label}
                 </a>
               ))}
             </nav>
-            <Suspense fallback={<p className="section-content text-sm text-neutral-600" role="status">Loading EFCC photography...</p>}>
-              <PublicGallery />
-            </Suspense>
-            <Suspense fallback={<p className="section-content text-sm text-neutral-600" role="status">Loading YouTube videos and livestreams...</p>}>
+            <p className="section-content text-sm text-neutral-600">
+              Video links open on YouTube. On mobile, your device may open the YouTube app if installed; otherwise, the video opens in your browser.
+            </p>
+            <Suspense fallback={<p className="section-content text-sm text-neutral-600" role="status">Loading YouTube videos...</p>}>
               <PublicYoutubeMedia />
             </Suspense>
           </div>

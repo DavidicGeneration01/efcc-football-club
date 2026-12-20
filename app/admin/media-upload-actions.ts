@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireStaffRole } from "@/lib/auth/require-staff-role";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/news/validation";
+import { optimizeTeamPhoto } from "@/lib/media/team-photo-optimization";
 import {
   canCleanupOwnedDraftMedia,
   getImageExtension,
@@ -247,10 +248,29 @@ export async function uploadModuleMediaAction(
   }
 
   const mediaId = randomUUID();
-  const storagePath = `${moduleName}/${authData.user.id}/${randomUUID()}.${extension}`;
+  let uploadBody: File | Buffer = file;
+  let uploadContentType = file.type;
+  let uploadExtension = extension;
+
+  if (moduleName === "team") {
+    try {
+      uploadBody = await optimizeTeamPhoto(Buffer.from(await file.arrayBuffer()));
+    } catch (error) {
+      console.error("Could not optimize a team profile photo.", error);
+      return { status: "error", message: "The team photo could not be optimized. Try another JPEG, PNG, or WebP image." };
+    }
+    uploadContentType = "image/webp";
+    uploadExtension = "webp";
+  }
+
+  const storagePath = `${moduleName}/${authData.user.id}/${randomUUID()}.${uploadExtension}`;
   const { data: uploaded, error: uploadError } = await supabase.storage
     .from("efcc-media")
-    .upload(storagePath, file, { cacheControl: "3600", contentType: file.type, upsert: false });
+    .upload(storagePath, uploadBody, {
+      cacheControl: moduleName === "team" ? "31536000" : "3600",
+      contentType: uploadContentType,
+      upsert: false
+    });
   if (uploadError) return { status: "error", message: `Image upload failed: ${uploadError.message}` };
 
   const { error: insertError } = await supabase

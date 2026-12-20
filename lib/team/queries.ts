@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { RosterStatus, SquadGroup } from "@/lib/team/validation";
 
@@ -232,7 +233,7 @@ export async function getPublishedPlayers(
   return data as PublicPlayerRecord[];
 }
 
-export async function getPublishedPlayerBySlug(slug: string) {
+export const getPublishedPlayerBySlug = cache(async (slug: string) => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("players")
@@ -250,7 +251,7 @@ export async function getPublishedPlayerBySlug(slug: string) {
   if (!data) return null;
   if ((data.roster_status === "current") !== data.is_active) return null;
   return data as PublicPlayerRecord;
-}
+});
 
 export async function getPublishedTeamStaff() {
   const supabase = await createClient();
@@ -267,7 +268,7 @@ export async function getPublishedTeamStaff() {
   return data as PublicTeamStaffRecord[];
 }
 
-export async function getPublishedTeamStaffBySlug(slug: string) {
+export const getPublishedTeamStaffBySlug = cache(async (slug: string) => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("team_staff")
@@ -280,7 +281,7 @@ export async function getPublishedTeamStaffBySlug(slug: string) {
 
   if (error) throw new PlayerQueryError(`Could not load the team staff profile: ${error.message}`);
   return data as PublicTeamStaffRecord | null;
-}
+});
 
 export async function getAdminTeamStaff() {
   const supabase = await createClient();

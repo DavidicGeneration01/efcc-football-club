@@ -9,6 +9,8 @@ import type {
 import { MatchCreateForm } from "@/components/admin/match-create-form";
 import {
   addMatchEventAction,
+  recordMatchSubstitutionAction,
+  recordTacticalChangeAction,
   addMatchLineupPlayerAction,
   addMatchPhotoAction,
   changeMatchStatusAction,
@@ -335,6 +337,94 @@ export function MatchEventForm({
       <label className={labelClass}>Incoming player name<input name="related_player_name" maxLength={160} className={fieldClass} /></label>
       <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 sm:col-span-2 lg:col-span-3">Event note<input name="note" maxLength={1000} className={fieldClass} /></label>
       <button type="submit" className={buttonClass}>Record event</button>
+    </form>
+  );
+}
+
+export function MatchSubstitutionForm({
+  match,
+  lineups,
+}: {
+  match: MatchRecord;
+  lineups: Array<{
+    team_side: "efcc" | "opponent";
+    player_id: string | null;
+    player_name: string | null;
+    lineup_type?: "possible" | "confirmed" | "current";
+    is_on_pitch?: boolean;
+    active_status?: "on_pitch" | "bench" | "subbed_off";
+  }>;
+}) {
+  const current = lineups.filter(row => (row.lineup_type ?? "confirmed") === "current");
+  return (
+    <form action={recordMatchSubstitutionAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <input type="hidden" name="match_id" value={match.id} />
+      <input type="hidden" name="idempotency_key" value={crypto.randomUUID()} />
+      <label className={labelClass}>Team
+        <select name="team_side" className={fieldClass}><option value="efcc">EFCC FC</option><option value="opponent">{match.opponent}</option></select>
+      </label>
+      <label className={labelClass}>Player coming off
+        <select name="outgoing_player_id" className={fieldClass}>
+          <option value="">Select outgoing player</option>
+          {current.filter(row => row.team_side === "efcc" && (row.is_on_pitch ?? row.active_status === "on_pitch")).map(row => (
+            <option key={row.player_id ?? row.player_name ?? ""} value={row.player_id ?? ""}>{row.player_name ?? "EFCC player"}</option>
+          ))}
+        </select>
+      </label>
+      <label className={labelClass}>Player coming on
+        <select name="incoming_player_id" className={fieldClass}>
+          <option value="">Select incoming player</option>
+          {current.filter(row => row.team_side === "efcc" && !(row.is_on_pitch ?? row.active_status === "on_pitch")).map(row => (
+            <option key={row.player_id ?? row.player_name ?? ""} value={row.player_id ?? ""}>{row.player_name ?? "EFCC player"}</option>
+          ))}
+        </select>
+      </label>
+      <label className={labelClass}>Minute
+        <input name="minute" type="number" min={0} max={150} className={fieldClass} />
+      </label>
+      <label className={labelClass}>Added minute
+        <input name="added_minute" type="number" min={0} max={30} className={fieldClass} />
+      </label>
+      <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 sm:col-span-2 lg:col-span-4">Reason
+        <input name="reason" maxLength={1000} className={fieldClass} />
+      </label>
+      <button type="submit" className={buttonClass}>Record substitution</button>
+    </form>
+  );
+}
+
+export function MatchTacticalChangeForm({
+  match,
+}: {
+  match: MatchRecord;
+}) {
+  return (
+    <form action={recordTacticalChangeAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <input type="hidden" name="match_id" value={match.id} />
+      <input type="hidden" name="idempotency_key" value={crypto.randomUUID()} />
+      <label className={labelClass}>Team
+        <select name="team_side" className={fieldClass}><option value="efcc">EFCC FC</option><option value="opponent">{match.opponent}</option></select>
+      </label>
+      <label className={labelClass}>Change type
+        <select name="event_type" className={fieldClass}>
+          <option value="formation_change">Formation</option>
+          <option value="position_change">Player position</option>
+          <option value="coach_change">Coach / manager</option>
+        </select>
+      </label>
+      <label className={labelClass}>Minute
+        <input name="minute" type="number" min={0} max={150} className={fieldClass} />
+      </label>
+      <label className={labelClass}>Previous state (JSON)
+        <input name="previous_state" placeholder='{"formation":"4-3-3"}' className={fieldClass} />
+      </label>
+      <label className={labelClass}>New state (JSON)
+        <input name="new_state" placeholder='{"formation":"4-4-2"}' className={fieldClass} />
+      </label>
+      <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 sm:col-span-2 lg:col-span-4">Note
+        <input name="note" maxLength={1000} className={fieldClass} />
+      </label>
+      <button type="submit" className={buttonClass}>Record tactical change</button>
     </form>
   );
 }

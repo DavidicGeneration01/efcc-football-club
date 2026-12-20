@@ -57,7 +57,7 @@ export default async function AdminHomePage() {
   if (recentNews.error) console.error("Could not load recent dashboard news.", recentNews.error);
 
   const statistics = [
-    { label: "Published news", value: newsCount.error ? "Unavailable" : numberFormatter.format(newsCount.count ?? 0) },
+    { label: "Published blog posts", value: newsCount.error ? "Unavailable" : numberFormatter.format(newsCount.count ?? 0) },
     { label: "Published images", value: mediaCount.error ? "Unavailable" : numberFormatter.format(mediaCount.count ?? 0) },
     { label: "Upcoming matches", value: matchCount.error ? "Unavailable" : numberFormatter.format(matchCount.count ?? 0) }
   ];
@@ -135,10 +135,10 @@ export default async function AdminHomePage() {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[.15em] text-[#da291c]">Recent updates</p>
-                <h2 id="recent-news-heading" className="mt-2 text-xl font-extrabold tracking-tight">Published news</h2>
+                <h2 id="recent-news-heading" className="mt-2 text-xl font-extrabold tracking-tight">Recent blog posts</h2>
               </div>
               <Link href="/admin/news" className="shrink-0 text-xs font-bold uppercase tracking-wider text-[#b51f17] hover:underline">
-                All articles
+                All posts
               </Link>
             </div>
             {recentNews.error ? (
@@ -147,7 +147,7 @@ export default async function AdminHomePage() {
               <ul className="mt-4 divide-y divide-neutral-200">
                 {recentNews.data.map(article => (
                   <li key={article.id} className="flex items-start justify-between gap-4 py-3 first:pt-0">
-                    <Link href={`/news/${article.slug}`} className="text-sm font-semibold hover:text-[#b51f17]">
+                    <Link href={`/blog/${article.slug}`} className="text-sm font-semibold hover:text-[#b51f17]">
                       {article.title}
                     </Link>
                     {article.published_at ? (
@@ -159,7 +159,7 @@ export default async function AdminHomePage() {
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 text-sm text-neutral-600">There are no published news articles yet.</p>
+              <p className="mt-4 text-sm text-neutral-600">There are no published blog posts yet.</p>
             )}
           </section>
         </div>
@@ -180,12 +180,12 @@ export default async function AdminHomePage() {
             <span className="mt-5 inline-block text-xs font-bold uppercase tracking-wider">Open uploads ↗</span>
           </Link>
           <Link href="/admin/news" className="border border-neutral-200 bg-white p-6 transition hover:border-[#da291c]">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#da291c]">News &amp; Editorial</p>
-            <h3 className="mt-3 text-xl font-bold tracking-tight">Manage articles</h3>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#da291c]">Blogging</p>
+            <h3 className="mt-3 text-xl font-bold tracking-tight">Manage blog posts</h3>
             <p className="mt-2 text-sm leading-6 text-neutral-600">
-              Create, edit, categorize, and publish club news.
+              Create, edit, categorize, and publish club stories.
             </p>
-            <span className="mt-5 inline-block text-xs font-bold uppercase tracking-wider">Open articles ↗</span>
+            <span className="mt-5 inline-block text-xs font-bold uppercase tracking-wider">Open blog ↗</span>
           </Link>
           <div className="border border-dashed border-neutral-300 bg-white/70 p-6">
             <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">Next modules</p>

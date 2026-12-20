@@ -10,6 +10,10 @@ export const dynamic = "force-dynamic";
 const publicPaths = [
   "/",
   "/club",
+  "/club/profile",
+  "/club/story",
+  "/club/values",
+  "/club/history",
   "/club/leadership",
   "/team",
   "/team/former",
@@ -18,7 +22,7 @@ const publicPaths = [
   "/team?section=on_loan",
   "/team?section=staff",
   "/matches",
-  "/news",
+  "/blog",
   "/media",
   "/gallery",
   "/transfers",
@@ -57,7 +61,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (error) throw error;
 
       entries.push(...data.map(article => ({
-        url: new URL(`/news/${encodeURIComponent(article.slug)}`, siteUrl).toString(),
+        url: new URL(`/blog/${encodeURIComponent(article.slug)}`, siteUrl).toString(),
         lastModified: article.updated_at
       })));
 

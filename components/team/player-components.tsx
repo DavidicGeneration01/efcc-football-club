@@ -2,13 +2,54 @@ import Image from "next/image";
 import Link from "next/link";
 import { ProfileBiography } from "@/components/team/profile-biography";
 import type { PublicPlayerRecord, PublicTeamStaffRecord } from "@/lib/team/queries";
-import { getTeamPhotoPosition, getTeamPhotoStyle } from "@/lib/team/photo-position";
+import { getTeamPhotoPosition, getTeamPhotoStyle, type TeamPhotoPosition } from "@/lib/team/photo-position";
 
 function playerImageUrl(player: PublicPlayerRecord, imagePreviewUrl?: string | null) {
   return imagePreviewUrl ?? (player.photo_media_id ? `/api/team-media/${player.photo_media_id}` : player.photo_url);
 }
 
-function PlayerPhoto({ player, imagePreviewUrl }: { player: PublicPlayerRecord; imagePreviewUrl?: string | null }) {
+function TeamProfilePhoto({
+  src,
+  alt,
+  position,
+  sizes,
+  preload = false,
+  eager = false
+}: {
+  src: string;
+  alt: string;
+  position: TeamPhotoPosition | null;
+  sizes: string;
+  preload?: boolean;
+  eager?: boolean;
+}) {
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      sizes={sizes}
+      quality={75}
+      preload={preload}
+      loading={preload ? undefined : eager ? "eager" : "lazy"}
+      fetchPriority={preload || eager ? "high" : "auto"}
+      className="object-contain"
+      style={getTeamPhotoStyle(position)}
+    />
+  );
+}
+
+function PlayerPhoto({
+  player,
+  imagePreviewUrl,
+  preload = false,
+  eager = false
+}: {
+  player: PublicPlayerRecord;
+  imagePreviewUrl?: string | null;
+  preload?: boolean;
+  eager?: boolean;
+}) {
   const src = playerImageUrl(player, imagePreviewUrl);
   if (!src) {
     return (
@@ -19,19 +60,20 @@ function PlayerPhoto({ player, imagePreviewUrl }: { player: PublicPlayerRecord; 
   }
 
   return (
-    <Image
+    <TeamProfilePhoto
       src={src}
       alt={`${player.full_name} portrait`}
-      fill
-      unoptimized
-      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-      className="object-contain"
-      style={getTeamPhotoStyle(getTeamPhotoPosition(player))}
+      position={getTeamPhotoPosition(player)}
+      sizes={preload
+        ? "(max-width: 1024px) 78vw, 30vw"
+        : "(max-width: 640px) 90vw, (max-width: 1024px) 45vw, (max-width: 1280px) 29vw, (max-width: 1536px) 22vw, 18vw"}
+      preload={preload}
+      eager={eager}
     />
   );
 }
 
-export function PlayerCard({ player }: { player: PublicPlayerRecord }) {
+export function PlayerCard({ player, priority = false }: { player: PublicPlayerRecord; priority?: boolean }) {
   const squadLabel = player.squad_group ? ({
     first_team: "First Team",
     academy: "Academy",
@@ -43,7 +85,7 @@ export function PlayerCard({ player }: { player: PublicPlayerRecord }) {
     <article className="group overflow-hidden border border-neutral-200 bg-white transition-colors duration-200 hover:border-[#da291c]">
       <Link href={`/team/${player.slug}`} className="block" aria-label={`View ${player.full_name}'s profile`}>
         <div className="relative aspect-[4/5] overflow-hidden bg-[#f5f5f3]">
-          <PlayerPhoto player={player} />
+          <PlayerPhoto player={player} eager={priority} />
           {player.shirt_number !== null ? (
             <span aria-hidden="true" className="absolute left-4 top-3 text-6xl font-black leading-none text-[#111]/75 drop-shadow sm:text-7xl">
               {player.shirt_number}
@@ -80,8 +122,8 @@ export function PlayerProfileView({
 
   return (
     <article>
-      <section className="grid overflow-hidden bg-[#111] text-white lg:grid-cols-[minmax(0,1.05fr)_minmax(340px,.95fr)]" aria-label={`${player.full_name} profile`}>
-        <div className="relative flex min-h-[420px] flex-col justify-end overflow-hidden bg-[#111] p-7 text-white sm:p-10 lg:min-h-[560px]">
+      <section className="grid overflow-hidden bg-[#111] text-white lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,.8fr)]" aria-label={`${player.full_name} profile`}>
+        <div className="relative flex min-h-[380px] flex-col justify-end overflow-hidden bg-[#111] p-7 text-white sm:p-10 lg:min-h-[400px]">
           <p className="text-xs font-bold uppercase tracking-[.2em] text-white/75">
             {player.roster_status === "former" ? "Former player" : squadLabelFor(player.squad_group)}
             {player.position ? ` · ${player.position}` : ""}
@@ -98,9 +140,9 @@ export function PlayerProfileView({
             <p className="relative mt-6 text-sm font-bold uppercase tracking-[.2em]">Squad number {player.shirt_number}</p>
           ) : null}
         </div>
-        <div className="relative aspect-[4/5] bg-[#da291c] lg:aspect-auto lg:min-h-[560px]">
+        <div className="relative aspect-square bg-[#da291c] lg:aspect-auto lg:min-h-[400px]">
           {photoUrl ? (
-            <PlayerPhoto player={player} imagePreviewUrl={imagePreviewUrl} />
+            <PlayerPhoto player={player} imagePreviewUrl={imagePreviewUrl} preload />
           ) : (
             <div className="flex h-full min-h-[420px] items-center justify-center px-8 text-center text-xs font-bold uppercase tracking-[.16em] text-white/75">
               Player portrait not provided
@@ -143,7 +185,7 @@ function squadLabelFor(group: PublicPlayerRecord["squad_group"]) {
   }[group];
 }
 
-export function TeamStaffCard({ staff }: { staff: PublicTeamStaffRecord }) {
+export function TeamStaffCard({ staff, priority = false }: { staff: PublicTeamStaffRecord; priority?: boolean }) {
   const photoUrl = staff.photo_media_id ? `/api/team-media/${staff.photo_media_id}` : staff.photo_url;
 
   return (
@@ -151,14 +193,12 @@ export function TeamStaffCard({ staff }: { staff: PublicTeamStaffRecord }) {
       <Link href={`/team/staff/${staff.slug}`} className="block" aria-label={`View ${staff.full_name}'s profile`}>
         <div className="relative aspect-[4/5] overflow-hidden bg-[#f5f5f3]">
           {photoUrl ? (
-            <Image
+            <TeamProfilePhoto
               src={photoUrl}
               alt={`${staff.full_name} portrait`}
-              fill
-              unoptimized
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-              className="object-contain"
-              style={getTeamPhotoStyle(getTeamPhotoPosition(staff))}
+              position={getTeamPhotoPosition(staff)}
+              sizes="(max-width: 640px) 90vw, (max-width: 1024px) 45vw, (max-width: 1280px) 29vw, (max-width: 1536px) 22vw, 18vw"
+              eager={priority}
             />
           ) : (
             <div className="flex h-full items-center justify-center px-5 text-center text-xs font-bold uppercase tracking-wider text-neutral-500">
@@ -188,8 +228,8 @@ export function TeamStaffProfileView({
 
   return (
     <article aria-label={`${staff.full_name} profile`}>
-      <section className="grid overflow-hidden bg-[#111] text-white lg:grid-cols-[minmax(0,1.05fr)_minmax(340px,.95fr)]">
-        <div className="relative flex min-h-[380px] flex-col justify-end overflow-hidden p-7 sm:p-10 lg:min-h-[520px]">
+      <section className="grid overflow-hidden bg-[#111] text-white lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,.8fr)]">
+        <div className="relative flex min-h-[340px] flex-col justify-end overflow-hidden p-7 sm:p-10 lg:min-h-[400px]">
           <p className="text-xs font-bold uppercase tracking-[.2em] text-[#ffaaa1]">EFCC Football Staff</p>
           <h1 className="relative mt-5 break-words text-5xl font-black uppercase leading-[.9] tracking-tight sm:text-7xl xl:text-8xl">
             {staff.full_name}
@@ -197,16 +237,14 @@ export function TeamStaffProfileView({
           <p className="relative mt-6 text-sm font-bold uppercase tracking-[.16em] text-white/75">{staff.role_title}</p>
           <span aria-hidden="true" className="pointer-events-none absolute -right-4 top-2 text-[10rem] font-black leading-none text-[#da291c]/15 sm:text-[14rem]">EF</span>
         </div>
-        <div className="relative aspect-[4/5] bg-[#da291c] lg:aspect-auto lg:min-h-[520px]">
+        <div className="relative aspect-square bg-[#da291c] lg:aspect-auto lg:min-h-[400px]">
           {photoUrl ? (
-            <Image
+            <TeamProfilePhoto
               src={photoUrl}
               alt={`${staff.full_name} portrait`}
-              fill
-              unoptimized
-              sizes="(max-width: 1024px) 100vw, 50vw"
-              className="object-contain"
-              style={getTeamPhotoStyle(getTeamPhotoPosition(staff))}
+              position={getTeamPhotoPosition(staff)}
+              sizes="(max-width: 1024px) 78vw, 30vw"
+              preload
             />
           ) : (
             <div className="flex h-full min-h-[380px] items-center justify-center px-8 text-center text-xs font-bold uppercase tracking-[.16em] text-white/75">

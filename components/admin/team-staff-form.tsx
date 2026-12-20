@@ -14,6 +14,7 @@ import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
 import { SharedMediaUpload } from "@/components/admin/shared-media-upload";
 import { TeamPhotoPositionEditor } from "@/components/admin/team-photo-position-editor";
 import { TeamStaffProfileView } from "@/components/team/player-components";
+import { applyTextFormatting, type TextFormat } from "@/lib/text-formatting";
 import type { PublicTeamStaffRecord, TeamStaffRecord } from "@/lib/team/queries";
 import { getTeamPhotoPosition, type TeamPhotoPosition } from "@/lib/team/photo-position";
 
@@ -82,46 +83,15 @@ export function TeamStaffForm({
     setActiveIntent(intent === "draft" || intent === "publish" ? intent : "save");
   }
 
-  function applyFormatting(format: "bold" | "heading" | "italic") {
+  function applyFormatting(format: TextFormat) {
     const textarea = biographyRef.current;
     if (!textarea) return;
 
-    const value = biography;
-    const selectionStart = textarea.selectionStart;
-    const selectionEnd = textarea.selectionEnd;
-    let updated = value;
-    let nextSelectionStart = selectionStart;
-    let nextSelectionEnd = selectionEnd;
-
-    if (format === "heading") {
-      const lineStart = selectionStart === 0 ? 0 : value.lastIndexOf("\n", selectionStart - 1) + 1;
-      const lineEnd = value.indexOf("\n", selectionEnd);
-      const blockEnd = lineEnd === -1 ? value.length : lineEnd;
-      const selectedLines = value.slice(lineStart, blockEnd);
-      const formattedLines = selectedLines
-        .split("\n")
-        .map(line => line.startsWith("## ") ? line : `## ${line}`)
-        .join("\n");
-      updated = `${value.slice(0, lineStart)}${formattedLines}${value.slice(blockEnd)}`;
-      nextSelectionStart = lineStart + 3;
-      nextSelectionEnd = lineStart + formattedLines.length;
-    } else {
-      const marker = format === "bold" ? "**" : "*";
-      const selectedText = value.slice(selectionStart, selectionEnd);
-      const wrapped = selectedText
-        ? `${marker}${selectedText}${marker}`
-        : `${marker}${marker}`;
-      updated = `${value.slice(0, selectionStart)}${wrapped}${value.slice(selectionEnd)}`;
-      nextSelectionStart = selectionStart + marker.length;
-      nextSelectionEnd = selectedText
-        ? nextSelectionStart + selectedText.length
-        : nextSelectionStart;
-    }
-
-    setBiography(updated);
+    const formatted = applyTextFormatting(biography, textarea.selectionStart, textarea.selectionEnd, format);
+    setBiography(formatted.text);
     requestAnimationFrame(() => {
       textarea.focus();
-      textarea.setSelectionRange(nextSelectionStart, nextSelectionEnd);
+      textarea.setSelectionRange(formatted.selectionStart, formatted.selectionEnd);
     });
   }
 

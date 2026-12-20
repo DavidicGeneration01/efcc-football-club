@@ -60,3 +60,42 @@ test("decodes URLSearchParams-style plus-separated scope responses", () => {
     + "openid+email";
   assert.equal(hasRequiredScopes(encoded, youtubeScopes.management), true);
 });
+
+test("accepts array-form scope responses", () => {
+  assert.equal(hasRequiredScopes([
+    "https://www.googleapis.com/auth/youtube.force-ssl",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "openid",
+    "email",
+  ], youtubeScopes.management), true);
+});
+
+test("array-form parsing ignores non-string entries", () => {
+  assert.deepEqual(parseGrantedScopes([
+    "openid",
+    null,
+    42,
+    "email",
+  ]), ["openid", "email"]);
+});
+
+test("rejects a missing openid scope", () => {
+  assert.equal(hasRequiredScopes(
+    "https://www.googleapis.com/auth/youtube.force-ssl email",
+    youtubeScopes.management,
+  ), false);
+});
+
+test("rejects a missing email scope", () => {
+  assert.equal(hasRequiredScopes(
+    "https://www.googleapis.com/auth/youtube.force-ssl openid",
+    youtubeScopes.management,
+  ), false);
+});
+
+test("returns no scopes for invalid input", () => {
+  assert.deepEqual(parseGrantedScopes(null), []);
+  assert.deepEqual(parseGrantedScopes(undefined), []);
+  assert.deepEqual(parseGrantedScopes(123), []);
+  assert.deepEqual(parseGrantedScopes("%E0%A4%A"), []);
+});

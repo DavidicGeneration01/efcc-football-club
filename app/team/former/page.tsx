@@ -28,8 +28,8 @@ export default async function FormerPlayersPage() {
               Back to First Team
             </Link>
             {players.length ? (
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {players.map(player => <PlayerCard key={player.id} player={player} />)}
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {players.map((player, index) => <PlayerCard key={player.id} player={player} priority={index === 0} />)}
               </div>
             ) : (
               <div className="border border-dashed border-neutral-300 bg-neutral-50 p-8 md:p-14">

@@ -6,9 +6,9 @@ import { isUuid } from "@/lib/news/validation";
 
 const notices: Record<string, string> = {
   "draft-saved": "Draft saved successfully",
-  published: "Article published successfully",
-  unpublished: "Article unpublished successfully",
-  "unpublish-error": "Article could not be unpublished. Check your access and try again."
+  published: "Blog post published successfully",
+  unpublished: "Blog post unpublished successfully",
+  "unpublish-error": "Blog post could not be unpublished. Check your access and try again."
 };
 
 export default async function EditNewsArticlePage({
@@ -30,10 +30,10 @@ export default async function EditNewsArticlePage({
 
   return (
     <div>
-      <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">News &amp; Editorial</p>
-      <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Edit article</h1>
+      <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Blogging</p>
+      <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">Edit blog post</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-neutral-600">
-        Update this article, save it as a draft, or publish it immediately.
+        Update this blog post, save it as a draft, or publish it immediately.
       </p>
       <div className="mt-7 border border-neutral-200 bg-white p-5 sm:p-8">
         <NewsArticleForm
@@ -52,7 +52,7 @@ export default async function EditNewsArticlePage({
           categories={categories}
           notice={noticeCode
             ? noticeCode === "unpublish-error" && detail
-              ? `Article could not be unpublished: ${detail}`
+              ? `Blog post could not be unpublished: ${detail}`
               : notices[noticeCode]
             : undefined}
         />

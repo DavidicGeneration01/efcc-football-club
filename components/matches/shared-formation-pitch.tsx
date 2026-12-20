@@ -1,4 +1,5 @@
 import Image from "next/image";
+import type { PointerEvent as ReactPointerEvent } from "react";
 
 export type SharedPitchPlayer = {
   key: string;
@@ -40,10 +41,25 @@ function TeamBadge({ team }: { team: SharedPitchTeam }) {
 export function SharedFormationPitch({
   home,
   away,
+  onPlayerMove,
 }: {
   home: SharedPitchTeam;
   away: SharedPitchTeam;
+  onPlayerMove?: (team: "home" | "away", key: string, leftPercent: number, topPercent: number) => void;
 }) {
+  function movePlayer(
+    event: ReactPointerEvent<HTMLDivElement>,
+    team: "home" | "away",
+    key: string,
+  ) {
+    if (!onPlayerMove) return;
+    const rect = event.currentTarget.parentElement?.getBoundingClientRect();
+    if (!rect) return;
+    const leftPercent = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
+    const topPercent = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
+    onPlayerMove(team, key, leftPercent, topPercent);
+  }
+
   return (
     <div className="formation-pitch" role="group" aria-label="Horizontal football pitch with both team formations">
       <div className="formation-field-markings" aria-hidden>
@@ -64,6 +80,14 @@ export function SharedFormationPitch({
           className={`formation-player ${home.isHome ? "formation-player-home" : "formation-player-away"}`}
           style={{ left: `${player.leftPercent}%`, top: `${player.topPercent}%` }}
           title={`${player.name}${player.position ? ` · ${player.position}` : ""}`}
+          onPointerDown={event => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={event => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              movePlayer(event, "home", player.key);
+            }
+          }}
         >
           <span className="formation-player-shirt">
             <span className="formation-player-number">{player.number ?? "—"}</span>
@@ -82,6 +106,14 @@ export function SharedFormationPitch({
           className={`formation-player ${away.isHome ? "formation-player-home" : "formation-player-away"}`}
           style={{ left: `${player.leftPercent}%`, top: `${player.topPercent}%` }}
           title={`${player.name}${player.position ? ` · ${player.position}` : ""}`}
+          onPointerDown={event => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={event => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              movePlayer(event, "away", player.key);
+            }
+          }}
         >
           <span className="formation-player-shirt">
             <span className="formation-player-number">{player.number ?? "—"}</span>

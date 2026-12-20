@@ -56,7 +56,7 @@ export type MatchRecord = {
 export type MatchEventRecord = {
   id: string;
   match_id: string;
-  event_type: "goal" | "yellow_card" | "red_card" | "substitution" | "score_adjustment";
+  event_type: "goal" | "yellow_card" | "red_card" | "substitution" | "score_adjustment" | "own_goal" | "half_time" | "full_time" | "formation_change" | "position_change" | "coach_change";
   team_side: "efcc" | "opponent" | null;
   minute: number | null;
   added_minute: number | null;
@@ -131,6 +131,11 @@ export type MatchLineupRecord = {
   is_starter: boolean;
   is_captain: boolean;
   grid_position: string | null;
+  pitch_x: number | null;
+  pitch_y: number | null;
+  lineup_type: "possible" | "confirmed" | "current";
+  is_on_pitch: boolean;
+  active_status: "on_pitch" | "bench" | "subbed_off";
   display_order: number;
 };
 
@@ -150,24 +155,6 @@ export type MatchVideoRecord = {
   thumbnail_media_id: string | null;
   display_order: number;
   published_at: string;
-  category: "training" | "match_highlights" | "live_replay";
+  category: "training" | "match_highlights";
   match_video_type: "highlights" | "full_match" | "other" | null;
-};
-
-export type MatchLiveEventRecord = {
-  id: string;
-  youtube_broadcast_id: string;
-  title: string;
-  description: string;
-  scheduled_start_at: string;
-  lifecycle_status: "scheduled" | "ready" | "testing" | "live" | "ended";
-  actual_start_at: string | null;
-  actual_end_at: string | null;
-  match_id: string;
-  replay_video_id: string | null;
-  replay_title: string | null;
-  replay_thumbnail_url: string | null;
-  replay_thumbnail_source: "youtube" | "custom" | "none" | null;
-  replay_thumbnail_media_id: string | null;
-  replay_processing_status: string | null;
 };

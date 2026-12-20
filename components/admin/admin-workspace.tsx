@@ -58,9 +58,9 @@ const navigationGroups: AdminNavigationGroup[] = [
     id: "content",
     label: "Content",
     items: [
-      { href: "/admin/news", label: "News & Editorial", icon: Newspaper },
+      { href: "/admin/news", label: "Blog", icon: Newspaper },
       { href: "/admin/media", label: "Media Library", icon: Image },
-      { href: "/admin/videos", label: "YouTube Videos & Live", icon: Video },
+      { href: "/admin/videos", label: "YouTube Videos and Live", icon: Video },
       { href: "/admin/store", label: "Store", icon: ShoppingBag }
     ]
   },

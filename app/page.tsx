@@ -9,30 +9,26 @@ import { HomeMatchWidget } from "@/components/matches/home-match-widget";
 import { getHomepageMatches, MatchQueryError } from "@/lib/matches/queries";
 
 export default async function HomePage() {
-  let latestNews: Awaited<ReturnType<typeof getLatestPublishedNews>> = [];
-  let newsUnavailable = !hasSupabaseEnv();
-  let matchData: Awaited<ReturnType<typeof getHomepageMatches>> = { fixture: null, result: null, live: [] };
-  let matchUnavailable = !hasSupabaseEnv();
-
-  if (!newsUnavailable) {
-    try {
-      latestNews = await getLatestPublishedNews(3);
-    } catch (error) {
+  const supabaseAvailable = hasSupabaseEnv();
+  let newsUnavailable = !supabaseAvailable;
+  let matchUnavailable = !supabaseAvailable;
+  const newsRequest: ReturnType<typeof getLatestPublishedNews> = supabaseAvailable
+    ? getLatestPublishedNews(3).catch(error => {
       if (!(error instanceof NewsQueryError)) throw error;
       console.error("Could not load published news for the homepage.", error);
       newsUnavailable = true;
-    }
-  }
-
-  if (!matchUnavailable) {
-    try {
-      matchData = await getHomepageMatches();
-    } catch (error) {
+      return [];
+    })
+    : Promise.resolve([]);
+  const matchRequest: ReturnType<typeof getHomepageMatches> = supabaseAvailable
+    ? getHomepageMatches().catch(error => {
       if (!(error instanceof MatchQueryError)) throw error;
       console.error("Could not load match data for the homepage.", error);
       matchUnavailable = true;
-    }
-  }
+      return { fixture: null, result: null, live: [] };
+    })
+    : Promise.resolve({ fixture: null, result: null, live: [] });
+  const [latestNews, matchData] = await Promise.all([newsRequest, matchRequest]);
 
   return (
     <>
@@ -48,15 +44,15 @@ export default async function HomePage() {
         </section>
 
         <section className="section">
-          <SectionHeading eyebrow="The latest from EFCC" title="Club headlines" hrefLabel="All news" href="/news" />
+          <SectionHeading eyebrow="The latest from EFCC" title="Blogging" hrefLabel="All posts" href="/blog" />
           <div className="news-grid">
             {latestNews.length ? latestNews.map((article, index) => (
               <NewsCard key={article.id} article={article} featured={index === 0} />
             )) : (
               <div className="col-span-full border border-dashed border-neutral-300 bg-neutral-50 p-7 text-sm leading-6 text-neutral-600">
                 {newsUnavailable
-                  ? "Club news is temporarily unavailable. Please check back later."
-                  : "No news articles have been published yet."}
+                  ? "Blog posts are temporarily unavailable. Please check back later."
+                  : "No blog posts have been published yet."}
               </div>
             )}
           </div>
@@ -89,7 +85,7 @@ export default async function HomePage() {
             <SectionHeading eyebrow="Inside the club" title="More from EFCC" />
             <div className="feature-grid">
               <Link href="/team" className="feature-tile feature-tile-team"><span>01 · First team</span><h3>Meet the squad ↗</h3></Link>
-              <Link href="/media" className="feature-tile feature-tile-media"><span>02 · Club media</span><h3>Watch & explore ↗</h3></Link>
+              <Link href="/media" className="feature-tile feature-tile-media"><span>02 · Club videos</span><h3>Watch videos ↗</h3></Link>
               <Link href="/honours" className="feature-tile feature-tile-journey"><span>03 · Our journey</span><h3>Honours & history ↗</h3></Link>
             </div>
           </div>

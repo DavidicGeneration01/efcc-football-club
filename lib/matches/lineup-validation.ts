@@ -7,6 +7,8 @@ export type MatchLineupPayload = {
   shirt_number: number | null;
   position: string | null;
   grid_position: string | null;
+  pitch_x: number | null;
+  pitch_y: number | null;
   is_starter: boolean;
   is_captain: boolean;
   display_order: number;
@@ -130,6 +132,10 @@ export function parseLineupPayload(
       shirt_number: entry.shirt_number,
       position,
       grid_position: entry.is_starter ? gridPosition : null,
+      pitch_x: typeof entry.pitch_x === "number" && entry.pitch_x >= 0 && entry.pitch_x <= 100
+        ? entry.pitch_x : null,
+      pitch_y: typeof entry.pitch_y === "number" && entry.pitch_y >= 0 && entry.pitch_y <= 100
+        ? entry.pitch_y : null,
       is_starter: entry.is_starter,
       is_captain: entry.is_captain,
       display_order: entry.display_order,

@@ -1,16 +1,7 @@
-import Link from "next/link";
 import Image from "next/image";
+import Link from "next/link";
+import { SiteNavigation } from "@/components/site-navigation";
 import { StoreHeaderActions } from "@/components/store/header-actions";
-
-const links = [
-  ["ABOUT", "/club"],
-  ["FIRST TEAM", "/team"],
-  ["MATCH CENTRE", "/matches"],
-  ["BLOG", "/news"],
-  ["MEDIA", "/media"],
-  ["HONOURS", "/honours"],
-  ["CONTACT", "/contact"]
-];
 
 export function SiteHeader() {
   return (
@@ -21,18 +12,9 @@ export function SiteHeader() {
           <Image src="/image/club/efcc-logo.webp.webp" alt="" width={118} height={131} priority className="brand-logo" />
           <span><span className="brand-name block">EFCC FOOTBALL CLUB</span><span className="brand-location block">Abuja · Nigeria</span></span>
         </Link>
-        <nav className="main-nav" aria-label="Main navigation">
-          {links.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
-        </nav>
-        <div className="header-actions">
-          <StoreHeaderActions />
-        </div>
-        <details className="mobile-menu">
-          <summary aria-label="Open navigation menu">MENU +</summary>
-          <nav className="mobile-menu-panel" aria-label="Mobile navigation">
-            {links.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
-          </nav>
-        </details>
+        <SiteNavigation>
+          <div className="header-actions"><StoreHeaderActions /></div>
+        </SiteNavigation>
       </div>
     </header>
   );

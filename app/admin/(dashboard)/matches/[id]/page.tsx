@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import {
   MatchEditorForm,
   MatchEventForm,
+  MatchSubstitutionForm,
+  MatchTacticalChangeForm,
   MatchPhotoForm,
   MatchPhotoList,
   MatchScoreForm,
@@ -24,6 +26,8 @@ const notices: Record<string, string> = {
   score: "Score corrected. The adjustment has been recorded.",
   event: "Match event recorded.",
   lineup: "Match lineup updated.",
+  substitution: "Substitution recorded and current lineup updated.",
+  "tactical-change": "Tactical change recorded.",
   statistics: "Match statistics saved.",
   "player-statistics": "Player match statistics saved.",
   photo: "Media Library image linked to the match.",
@@ -125,6 +129,16 @@ export default async function AdminMatchDetailsPage({
         <div className="match-admin-section-heading"><div><p className="match-admin-kicker">Starting XI and bench</p><h2>Lineups and formations</h2></div></div>
         <div className="match-admin-panel space-y-5">
           <MatchLineupManager match={match} lineups={data.lineups} players={data.players} />
+        </div>
+      </section>
+
+      <section className="match-admin-section">
+        <div className="match-admin-section-heading"><div><p className="match-admin-kicker">Match-day changes</p><h2>Substitutions and tactics</h2></div></div>
+        <div className="match-admin-panel space-y-6">
+          <MatchSubstitutionForm match={match} lineups={data.lineups} />
+          <div className="border-t border-neutral-200 pt-5">
+            <MatchTacticalChangeForm match={match} />
+          </div>
         </div>
       </section>
 

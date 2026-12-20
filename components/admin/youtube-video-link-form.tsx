@@ -243,7 +243,7 @@ export function YoutubeVideoLinkForm({
         Video category
         <select value={category} onChange={event => setCategory(event.target.value as VideoCategory)} className="border border-neutral-300 px-3 py-2 text-sm font-normal">
           <option value="training">Training Video</option>
-          <option value="match_highlights">Match Video</option>
+          <option value="match_highlights">Previous Match Video</option>
         </select>
       </label>
       <label className="grid gap-1 text-xs font-bold">

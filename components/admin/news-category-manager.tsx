@@ -7,16 +7,16 @@ export function NewsCategoryManager({ categories }: { categories: NewsCategory[]
   return (
     <section className="mt-12 border border-neutral-200 bg-white p-5 sm:p-8" aria-labelledby="news-categories-heading">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Editorial setup</p>
-        <h2 id="news-categories-heading" className="mt-2 text-2xl font-extrabold tracking-tight">News categories</h2>
+        <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Blog setup</p>
+        <h2 id="news-categories-heading" className="mt-2 text-2xl font-extrabold tracking-tight">Blog categories</h2>
         <p className="mt-2 text-sm leading-6 text-neutral-600">
-          Deleting a category leaves its articles in place and clears their category.
+          Deleting a category leaves its blog posts in place and clears their category.
         </p>
       </div>
 
       <form action={saveNewsCategoryAction} className="mt-6 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
         <label className="text-xs font-bold uppercase tracking-wider">
-          New category name
+          New blog category
           <input
             name="name"
             type="text"
@@ -74,7 +74,7 @@ export function NewsCategoryManager({ categories }: { categories: NewsCategory[]
               <form
                 action={deleteNewsCategoryAction}
                 onSubmit={event => {
-                  if (!window.confirm(`Delete "${category.name}"? Articles in this category will become uncategorized.`)) {
+                  if (!window.confirm(`Delete "${category.name}"? Blog posts in this category will become uncategorized.`)) {
                     event.preventDefault();
                   }
                 }}

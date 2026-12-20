@@ -48,14 +48,14 @@ export function parseNewsArticleInput(formData: FormData): ValidationResult<News
   const seoTitle = readText(formData, "seoTitle");
   const seoDescription = readText(formData, "seoDescription");
 
-  if (idValue && !isUuid(idValue)) return { success: false, message: "The article identifier is invalid." };
+  if (idValue && !isUuid(idValue)) return { success: false, message: "The blog post identifier is invalid." };
   if (!title || title.length > 160) return { success: false, message: "Enter a title of 1 to 160 characters." };
   if (!slug || slug.length > 160 || !slugPattern.test(slug)) {
     return { success: false, message: "Enter a valid URL slug using letters, numbers, and hyphens." };
   }
   if (excerpt.length > 500) return { success: false, message: "The excerpt must be 500 characters or fewer." };
-  if (!body || body.length > 50000) return { success: false, message: "Enter article text of 1 to 50,000 characters." };
-  if (categoryId && !isUuid(categoryId)) return { success: false, message: "Choose a valid news category." };
+  if (!body || body.length > 50000) return { success: false, message: "Enter blog post text of 1 to 50,000 characters." };
+  if (categoryId && !isUuid(categoryId)) return { success: false, message: "Choose a valid blog category." };
   if (seoTitle.length > 160) return { success: false, message: "The SEO title must be 160 characters or fewer." };
   if (seoDescription.length > 320) {
     return { success: false, message: "The SEO description must be 320 characters or fewer." };

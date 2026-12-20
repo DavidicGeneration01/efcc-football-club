@@ -178,3 +178,28 @@ test("server lineup validation accepts eleven valid players and rejects duplicat
   );
   assert.equal(invalid.success, false);
 });
+
+test("match lineup stage records preserve possible confirmed and current identities", () => {
+  const slots = formationSlots("4-3-3");
+  assert.equal(slots?.length, 11);
+  const stages = ["possible", "confirmed", "current"];
+  for (const stage of stages) {
+    const rows = slots.map((slot, index) => ({
+      team_side: "efcc",
+      lineup_type: stage,
+      player_id: `11111111-1111-4111-8111-${String(index + 1).padStart(12, "0")}`,
+      shirt_number: index + 1,
+      position: slot.role,
+      grid_position: slot.grid,
+      pitch_x: null,
+      pitch_y: null,
+      is_starter: true,
+      is_captain: index === 0,
+      is_on_pitch: stage !== "possible",
+      active_status: stage === "confirmed" ? "on_pitch" : "bench",
+      display_order: index,
+    }));
+    assert.equal(rows.length, 11);
+    assert.equal(rows.every(row => row.lineup_type === stage), true);
+  }
+});

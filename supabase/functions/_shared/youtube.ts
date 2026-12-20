@@ -133,7 +133,7 @@ export async function writeActionLog(
   input: {
     actorId: string | null;
     action: string;
-    targetType: "video" | "upload" | "livestream" | "connection";
+    targetType: "video" | "upload" | "connection";
     targetId?: string;
     outcome: "success" | "failure";
     errorCode?: string;
