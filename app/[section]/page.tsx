@@ -27,6 +27,15 @@ const pages: Record<string, { title: string; intro: string; label: string }> = {
   contact: { title: "Contact EFCC", intro: "Find the verified public contact information currently available for the club.", label: "CONTACT THE CLUB" }
 };
 
+const sectionHeroImages: Record<string, string> = {
+  matches: "/image/club/match-center.jpeg",
+  transfers: "/image/club/transfer.jpeg",
+  media: "/image/club/video.jpeg",
+  gallery: "/image/club/gallery.jpeg",
+  honours: "/image/club/honours.jpeg",
+  shop: "/image/club/official-store.jpeg"
+};
+
 async function ClubAboutContent() {
   const profile = await getPublicClubProfile();
   const excerpt = (text: string | null | undefined, fallback: string) => {
@@ -36,7 +45,6 @@ async function ClubAboutContent() {
   };
   const cards = [
     {
-      number: "01",
       label: "ABOUT EFCC",
       title: "Club profile",
       description: excerpt(profile?.introduction, "The approved club introduction will appear here when published."),
@@ -45,7 +53,6 @@ async function ClubAboutContent() {
       position: "center 43%"
     },
     {
-      number: "02",
       label: "OUR STORY",
       title: "Historical background",
       description: excerpt(profile?.historical_background, "Read the club's published historical background."),
@@ -54,7 +61,6 @@ async function ClubAboutContent() {
       position: "center 65%"
     },
     {
-      number: "03",
       label: "OUR PRINCIPLES",
       title: "Vision, mission & values",
       description: excerpt(profile?.mission, "Explore the club's published vision, mission, values and philosophy."),
@@ -63,7 +69,6 @@ async function ClubAboutContent() {
       position: "center 78%"
     },
     {
-      number: "04",
       label: "MILESTONES",
       title: "Club history",
       description: "Explore approved milestones and stories from the club's history.",
@@ -72,12 +77,11 @@ async function ClubAboutContent() {
       position: "center 55%"
     },
     {
-      number: "05",
       label: "LEADERSHIP",
       title: "Club leadership",
       description: "Meet the people represented in the club's published leadership directory.",
       href: "/club/leadership",
-      image: "/image/club/the-club-navigation-card.svg",
+      image: "/image/club/Club-Leadership.jpeg",
       position: "center 35%"
     }
   ];
@@ -107,7 +111,6 @@ async function ClubAboutContent() {
                   style={{ objectPosition: card.position }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/10" aria-hidden="true" />
-                <span className="absolute left-5 top-5 text-xs font-extrabold tracking-[.18em] text-[#ffaaa1]">{card.number}</span>
                 <span className="absolute bottom-5 left-5 text-[10px] font-bold uppercase tracking-[.18em] text-white">{card.label}</span>
               </div>
               <div className="border-t-2 border-[#da291c] p-5 sm:p-6">
@@ -218,13 +221,24 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
         {section === "club" ? (
           <>
             <Image
-              src="/image/club/the-club-navigation-card.svg"
+              src="/image/club/the-club-heroimage.jpeg"
               alt=""
               fill
               sizes="100vw"
               className="object-cover opacity-35"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/35" aria-hidden="true" />
+          </>
+        ) : sectionHeroImages[section] ? (
+          <>
+            <Image
+              src={sectionHeroImages[section]}
+              alt=""
+              fill
+              sizes="100vw"
+              className="object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/55 to-black/20" aria-hidden="true" />
           </>
         ) : null}
         <div className="relative mx-auto max-w-[1384px]">

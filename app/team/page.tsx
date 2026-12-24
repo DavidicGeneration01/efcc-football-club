@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -38,8 +39,10 @@ export default async function TeamPage({
     <>
       <SiteHeader />
       <main>
-        <section className="section-hero bg-[#151515] px-6 py-24 text-white md:py-32">
-          <div className="mx-auto max-w-[1384px]">
+        <section className="section-hero relative isolate overflow-hidden bg-[#151515] px-6 py-24 text-white md:py-32">
+          <Image src="/image/club/first-team.jpeg" alt="" fill sizes="100vw" className="object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/55 to-black/20" aria-hidden="true" />
+          <div className="relative mx-auto max-w-[1384px]">
             <p className="text-xs font-bold tracking-[.2em] text-[#ffaaa1]">THE SQUAD</p>
             <h1 className="mt-5 uppercase leading-none">First team</h1>
             <p className="mt-6 max-w-2xl text-base leading-7 text-neutral-300">

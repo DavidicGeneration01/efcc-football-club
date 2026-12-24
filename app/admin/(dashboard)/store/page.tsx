@@ -1,6 +1,8 @@
 import { AdminComingSoon } from "@/components/admin/coming-soon";
+import { requireStoreRole } from "@/lib/auth/require-store-role";
 
-export default function AdminStorePage() {
+export default async function AdminStorePage() {
+  await requireStoreRole();
   return (
     <AdminComingSoon
       title="Store"

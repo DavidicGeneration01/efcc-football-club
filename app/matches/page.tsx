@@ -113,6 +113,13 @@ export default async function MatchCentrePage({
       <SiteHeader />
       <main>
         <section className="match-centre-hero">
+          <Image
+            src="/image/club/match-center.jpeg"
+            alt=""
+            fill
+            sizes="100vw"
+            className="absolute inset-0 object-cover"
+          />
           <div className="match-centre-hero-inner">
             <p className="match-kicker">EFCC FOOTBALL CLUB · ABUJA</p>
             <h1>Match centre</h1>

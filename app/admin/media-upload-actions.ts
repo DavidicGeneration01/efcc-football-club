@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireStaffRole } from "@/lib/auth/require-staff-role";
+import { requireStoreRole } from "@/lib/auth/require-store-role";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/news/validation";
 import { optimizeTeamPhoto } from "@/lib/media/team-photo-optimization";
@@ -160,7 +161,11 @@ export async function uploadModuleMediaAction(
     return { status: "error", message: "Select one valid content profile for this photograph." };
   }
 
-  await requireStaffRole(uploadModuleRoles[moduleName], "/admin");
+  if (moduleName === "store") {
+    await requireStoreRole("/admin");
+  } else {
+    await requireStaffRole(uploadModuleRoles[moduleName], "/admin");
+  }
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { status: "error", message: "Choose an image before uploading." };

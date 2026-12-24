@@ -80,7 +80,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .feature-tile-team { background-image:linear-gradient(0deg,rgba(0,0,0,.78) 0%,rgba(0,0,0,.38) 58%,rgba(0,0,0,.18) 100%),url("/image/club/first-team.webp.webp"); background-position:center 43%; }
 .feature-tile-media { background-image:linear-gradient(0deg,rgba(0,0,0,.78) 0%,rgba(0,0,0,.38) 58%,rgba(0,0,0,.18) 100%),url("/image/club/club-media.webp.webp"); background-position:center 48%; }
 .feature-tile-journey { background-image:linear-gradient(0deg,rgba(0,0,0,.78) 0%,rgba(0,0,0,.38) 58%,rgba(0,0,0,.18) 100%),url("/image/club/our-journe.webp.webp"); background-position:center 48%; }
-.promo-banner { background-image:linear-gradient(90deg,rgba(0,0,0,.74) 0%,rgba(0,0,0,.58) 58%,rgba(0,0,0,.36) 100%),url("/image/club/promotional-banner.webp.webp"); background-size:cover; background-position:center 48%; color:#fff; }
+.promo-banner { background-image:linear-gradient(90deg,rgba(0,0,0,.74) 0%,rgba(0,0,0,.58) 58%,rgba(0,0,0,.36) 100%),url("/image/club/promotional-banner.jpeg"); background-size:cover; background-position:center 48%; color:#fff; }
 .promo-kicker { color:#ffaaa1; }
 .promo-description { color:#f0f0f0; }
 .feature-tile::before { content:""; position:absolute; width:210px; height:210px; border:1px solid rgba(255,255,255,.13); border-radius:50%; right:-60px; top:-70px; }
@@ -586,6 +586,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
     radial-gradient(ellipse at 86% 22%, rgba(218,41,28,.26), transparent 38%),
     linear-gradient(125deg,#101010 0%,#1e1e1e 58%,#321412 100%);
   color: #fff;
+}
+.match-centre-hero::before {
+  content:"";
+  position:absolute;
+  z-index:0;
+  inset:0;
+  background:linear-gradient(90deg,rgba(8,8,8,.88),rgba(8,8,8,.48) 62%,rgba(8,8,8,.22));
+  pointer-events:none;
 }
 .match-centre-hero::after {
   position: absolute;
