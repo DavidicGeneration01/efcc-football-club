@@ -12,6 +12,10 @@ type OrderDetails = {
   delivery_address: string;
   total_ngn: number;
   status: string;
+  payment_status: string | null;
+  delivery_fee_kobo: number | null;
+  needs_stock_review: boolean;
+  paid_at: string | null;
   created_at: string;
   order_items: Array<{
     id: string;
@@ -37,7 +41,7 @@ export default async function CustomerOrderDetailsPage({
   if ((authError && authError.name !== "AuthSessionMissingError") || !authData.user) redirect("/account/login");
 
   const { data, error } = await supabase.from("orders")
-    .select("id,customer_name,customer_email,customer_phone,delivery_address,total_ngn,status,created_at,order_items(id,product_name,quantity,unit_price_ngn)")
+    .select("id,customer_name,customer_email,customer_phone,delivery_address,total_ngn,status,payment_status,delivery_fee_kobo,needs_stock_review,paid_at,created_at,order_items(id,product_name,quantity,unit_price_ngn)")
     .eq("id", id)
     .eq("customer_id", authData.user.id)
     .maybeSingle();
@@ -46,7 +50,7 @@ export default async function CustomerOrderDetailsPage({
     return (
       <AccountFrame title="Order details" description="Order details are available to the customer account that placed the order.">
         <p className="rounded-sm border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950" role="status">
-          Order details are not available yet. Store checkout and order-account linking still need to be completed.
+          Order details could not be loaded. Please try again later.
         </p>
         <Link href="/account" className="mt-5 inline-block text-sm font-bold text-[#a71916] underline">Back to your account</Link>
       </AccountFrame>
@@ -62,12 +66,35 @@ export default async function CustomerOrderDetailsPage({
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">Order status</p>
             <p className="mt-1 font-bold capitalize">{order.status}</p>
+            {order.status === "completed" ? (
+              <p className="mt-1 text-xs text-neutral-600">Delivery confirmed</p>
+            ) : null}
           </div>
           <div className="text-right">
             <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">Order total</p>
             <p className="mt-1 font-bold">{money.format(order.total_ngn)}</p>
           </div>
         </div>
+        <div className="mt-5 grid gap-4 border-b border-neutral-200 pb-5 sm:grid-cols-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">Payment status</p>
+            <p className="mt-1 text-sm font-semibold capitalize">{order.payment_status ?? "Not recorded"}</p>
+            {order.paid_at ? (
+              <p className="mt-1 text-xs text-neutral-500">Paid {new Date(order.paid_at).toLocaleString()}</p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">Delivery fee</p>
+            <p className="mt-1 text-sm font-semibold">
+              {order.delivery_fee_kobo === null ? "Not recorded" : money.format(order.delivery_fee_kobo / 100)}
+            </p>
+          </div>
+        </div>
+        {order.needs_stock_review ? (
+          <p className="mt-5 border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950" role="status">
+            Payment was received. The club is reviewing stock availability before dispatch.
+          </p>
+        ) : null}
         <h2 className="mt-6 text-lg font-extrabold uppercase">Items</h2>
         {order.order_items.length ? (
           <ul className="mt-3 divide-y divide-neutral-200">

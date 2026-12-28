@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import Image from "next/image";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
@@ -7,8 +7,6 @@ import { PublicGallery } from "@/components/gallery/public-gallery";
 import { PublicYoutubeMedia } from "@/components/media/public-youtube-media";
 import Link from "next/link";
 import { ClubHonourCard } from "@/components/club/club-components";
-import { createClient } from "@/lib/supabase/server";
-import { hasSupabaseEnv } from "@/lib/supabase/env";
 import {
   getPublicClubHonours,
   getPublicClubProfile
@@ -23,7 +21,6 @@ const pages: Record<string, { title: string; intro: string; label: string }> = {
   media: { title: "Videos", intro: "Training videos and videos from previous matches published by EFCC Football Club.", label: "RESOURCES" },
   gallery: { title: "Photo gallery", intro: "Moments from matches, training, tournaments and club events.", label: "THROUGH THE LENS" },
   honours: { title: "Honours", intro: "Celebrating the trophies, tournaments and achievements in our history.", label: "OUR HISTORY" },
-  shop: { title: "Official store", intro: "Discover official EFCC Football Club jerseys and merchandise.", label: "WEAR THE COLOURS" },
   contact: { title: "Contact EFCC", intro: "Find the verified public contact information currently available for the club.", label: "CONTACT THE CLUB" }
 };
 
@@ -33,7 +30,6 @@ const sectionHeroImages: Record<string, string> = {
   media: "/image/club/video.jpeg",
   gallery: "/image/club/gallery.jpeg",
   honours: "/image/club/honours.jpeg",
-  shop: "/image/club/official-store.jpeg"
 };
 
 async function ClubAboutContent() {
@@ -183,22 +179,6 @@ function ContactContent() {
   );
 }
 
-function StoreContent() {
-  return (
-    <div className="section-content max-w-4xl rounded-sm border border-neutral-200 bg-white p-7 shadow-[0_12px_32px_rgba(17,17,17,.07)] sm:p-10">
-      <p className="text-xs font-bold uppercase tracking-[.18em] text-[#da291c]">Official EFCC merchandise</p>
-      <h2 className="mt-3 uppercase">The store is being prepared</h2>
-      <p className="mt-4 max-w-2xl text-sm leading-7 text-neutral-600">
-        The product catalogue and secure checkout are not available yet. No purchases or payments can currently be made through this website.
-      </p>
-      <div className="mt-7 flex flex-wrap gap-3">
-        <Link href="/account/sign-up" className="primary-button">Create customer account</Link>
-        <Link href="/account/login" className="inline-flex items-center border border-neutral-300 px-5 py-3 text-xs font-bold uppercase tracking-wider hover:bg-neutral-50">Sign in</Link>
-      </div>
-    </div>
-  );
-}
-
 export function generateStaticParams() {
   return Object.keys(pages).map(section => ({ section }));
 }
@@ -207,12 +187,6 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
   const { section } = await params;
   const page = pages[section];
   if (!page) notFound();
-  if (section === "shop") {
-    if (!hasSupabaseEnv()) redirect("/account/login?next=%2Fshop&error=configuration");
-    const supabase = await createClient();
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) redirect("/account/login?next=%2Fshop");
-  }
 
   return <>
     <SiteHeader />
@@ -256,8 +230,6 @@ export default async function SectionPage({ params }: { params: Promise<{ sectio
           <PublicHonoursContent />
         ) : section === "contact" ? (
           <ContactContent />
-        ) : section === "shop" ? (
-          <StoreContent />
         ) : section === "gallery" ? (
           <Suspense fallback={<p className="section-content text-sm text-neutral-600" role="status">Loading the EFCC photo gallery...</p>}>
             <PublicGallery />

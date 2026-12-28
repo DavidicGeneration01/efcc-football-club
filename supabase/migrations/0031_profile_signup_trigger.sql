@@ -1,3 +1,5 @@
+begin;
+
 insert into public.profiles (id, display_name)
 select
   u.id,
@@ -12,7 +14,8 @@ where not exists (
   select 1
   from public.profiles p
   where p.id = u.id
-);
+)
+on conflict (id) do nothing;
 
 create or replace function public.handle_auth_user_profile()
 returns trigger
@@ -32,12 +35,6 @@ begin
     )
   )
   on conflict (id) do nothing;
-exception
-  when others then
-    raise warning 'handle_auth_user_profile failed for user %: % (%)',
-      new.id,
-      SQLERRM,
-      SQLSTATE;
   return new;
 end;
 $function$;
@@ -50,3 +47,5 @@ create trigger on_auth_user_create_profile
 after insert on auth.users
 for each row
 execute function public.handle_auth_user_profile();
+
+commit;

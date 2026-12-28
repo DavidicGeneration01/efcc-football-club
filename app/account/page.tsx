@@ -9,6 +9,7 @@ type CustomerOrder = {
   id: string;
   total_ngn: number;
   status: string;
+  payment_status: string | null;
   created_at: string;
 };
 
@@ -28,7 +29,7 @@ export default async function CustomerAccountPage({
 
   const [{ data: orders, error: orderError }, params] = await Promise.all([
     supabase.from("orders")
-      .select("id,total_ngn,status,created_at")
+      .select("id,total_ngn,status,payment_status,created_at")
       .eq("customer_id", authData.user.id)
       .order("created_at", { ascending: false })
       .limit(25),
@@ -66,7 +67,7 @@ export default async function CustomerAccountPage({
           <h2 id="order-history-heading" className="text-xl font-extrabold uppercase tracking-tight">Order history</h2>
           {orderError ? (
             <p className="mt-4 text-sm leading-6 text-neutral-600" role="status">
-              Order history is not available yet. The store checkout and order-account connection still need to be completed.
+              Order history could not be loaded. Please try again later.
             </p>
           ) : customerOrders.length ? (
             <ul className="mt-5 divide-y divide-neutral-200">
@@ -74,7 +75,10 @@ export default async function CustomerAccountPage({
                 <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
                   <div>
                     <p className="text-sm font-bold">Order {order.id.slice(0, 8).toUpperCase()}</p>
-                    <p className="mt-1 text-xs text-neutral-600">{new Date(order.created_at).toLocaleDateString()} · {order.status}</p>
+                    <p className="mt-1 text-xs capitalize text-neutral-600">
+                      {new Date(order.created_at).toLocaleDateString()} · {order.status}
+                      {order.payment_status ? ` · payment ${order.payment_status}` : ""}
+                    </p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold">{money.format(order.total_ngn)}</p>
@@ -85,7 +89,7 @@ export default async function CustomerAccountPage({
             </ul>
           ) : (
             <p className="mt-4 text-sm leading-6 text-neutral-600">
-              There are no orders linked to this account. The official store is not accepting purchases yet.
+              There are no orders linked to this account yet.
             </p>
           )}
           <Link href="/shop" className="mt-6 inline-block text-xs font-bold uppercase tracking-wider text-[#a71916] underline">Visit official store</Link>

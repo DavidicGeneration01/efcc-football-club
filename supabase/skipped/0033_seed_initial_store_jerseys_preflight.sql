@@ -1,3 +1,4 @@
+-- Parked verification for the excluded 0033 product seed migration.
 select
   slug,
   name,

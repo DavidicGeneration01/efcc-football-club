@@ -1,7 +1,7 @@
 do $verification$
 begin
-  if not exists (
-    select 1
+  if (
+    select count(*)
     from information_schema.columns
     where table_schema = 'public'
       and table_name = 'products'
@@ -9,12 +9,12 @@ begin
         'status','short_description','price_ngn','price_kobo','promo_price_ngn','display_background',
         'category_id','subcategory_id','featured','new_arrival','tags','specifications'
       )
-  ) then
+  ) <> 12 then
     raise exception 'One or more required product columns are missing';
   end if;
 
-  if not exists (
-    select 1
+  if (
+    select count(*)
     from information_schema.columns
     where table_schema = 'public'
       and table_name = 'product_variants'
@@ -22,12 +22,12 @@ begin
         'sku','price_kobo','sole_type','surface','active','display_order',
         'reserved_quantity','created_at','updated_at'
       )
-  ) then
+  ) <> 9 then
     raise exception 'One or more required product variant columns are missing';
   end if;
 
-  if not exists (
-    select 1
+  if (
+    select count(*)
     from information_schema.columns
     where table_schema = 'public'
       and table_name = 'orders'
@@ -36,19 +36,19 @@ begin
         'currency','exchange_rate_snapshot','delivery_address_snapshot',
         'idempotency_key','payment_status','updated_at'
       )
-  ) then
+  ) <> 10 then
     raise exception 'One or more required order columns are missing';
   end if;
 
-  if not exists (
-    select 1
+  if (
+    select count(*)
     from information_schema.columns
     where table_schema = 'public'
       and table_name = 'order_items'
       and column_name in (
         'unit_price_ngn','product_name','quantity','product_id'
       )
-  ) then
+  ) <> 4 then
     raise exception 'One or more required order item columns are missing';
   end if;
 end;
@@ -218,6 +218,12 @@ begin
   if before_row.null_product_id_order_items_count is distinct from after_row.null_product_id_order_items_count then
     raise exception '0029 changed the count of order_items with null product_id';
   end if;
+  if before_row.products_state_hash is distinct from after_row.products_state_hash then
+    raise exception '0029 changed existing product identity, status, or price data';
+  end if;
+  if before_row.variants_state_hash is distinct from after_row.variants_state_hash then
+    raise exception '0029 changed existing variant identity, stock, or non-NULL reserved quantities';
+  end if;
 end;
 $verification$;
 
@@ -227,6 +233,8 @@ select
   products_count,
   order_items_count,
   null_product_id_order_items_count,
+  products_state_hash,
+  variants_state_hash,
   measured_at
 from public.store_migration_snapshots
 where migration_name = '0029'
@@ -240,7 +248,7 @@ from information_schema.triggers
 where event_object_schema = 'public'
   and event_object_table = 'products'
   and trigger_name in (
-    'prevent_store_product_delete',
+    'prevent_store_product_delete'
   )
 order by trigger_name;
 
@@ -280,3 +288,63 @@ select
 from pg_indexes
 where schemaname = 'public'
   and indexname = 'product_variants_options_uidx';
+
+-- Compare these hashes and counts with the values captured by the preflight.
+select
+  (select count(*) from public.products) as products_count,
+  (select count(*) from public.product_variants) as variants_count,
+  (
+    select md5(
+      coalesce(
+        string_agg(
+          jsonb_build_array(
+            p.id,
+            to_jsonb(p) -> 'name',
+            to_jsonb(p) -> 'slug',
+            to_jsonb(p) -> 'active',
+            to_jsonb(p) -> 'status',
+            to_jsonb(p) -> 'price_ngn',
+            to_jsonb(p) -> 'promo_price_ngn'
+          )::text,
+          E'\n' order by p.id
+        ),
+        ''
+      )
+    )
+    from public.products p
+  ) as products_state_hash,
+  (
+    select md5(
+      coalesce(
+        string_agg(
+          jsonb_build_array(
+            v.id,
+            v.product_id,
+            to_jsonb(v) -> 'stock_quantity',
+            coalesce(to_jsonb(v) ->> 'reserved_quantity', '0')
+          )::text,
+          E'\n' order by v.id
+        ),
+        ''
+      )
+    )
+    from public.product_variants v
+  ) as variants_stock_state_hash;
+
+select
+  to_jsonb(p) ->> 'status' as store_status,
+  p.active as legacy_active_status,
+  count(*) as product_count
+from public.products p
+group by to_jsonb(p) ->> 'status', p.active
+order by store_status nulls first, p.active;
+
+select
+  count(*) filter (where reserved_quantity = 0) as zero_reserved_quantity_count,
+  count(*) filter (where reserved_quantity > 0) as positive_reserved_quantity_count,
+  count(*) filter (
+    where reserved_quantity < 0 or reserved_quantity > stock_quantity
+  ) as invalid_reserved_quantity_count,
+  coalesce(sum(stock_quantity), 0) as stock_quantity_total,
+  coalesce(sum(reserved_quantity), 0) as reserved_quantity_total
+from public.product_variants;

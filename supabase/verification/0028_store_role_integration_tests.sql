@@ -1,6 +1,9 @@
--- Substitute real test user UUIDs, then run this entire script in a transaction.
--- Replace <ADMIN_USER_ID>, <SHOP_MANAGER_USER_ID>, and <CUSTOMER_USER_ID>.
+-- Rollback-only DML permission probes; this is not a read-only verification.
+-- Substitute real user UUIDs. Each probe has its own BEGIN/ROLLBACK; never add
+-- COMMIT or leave a probe transaction open.
 
+-- Rollback-only RLS and role integration tests. Never run as a read-only
+-- preflight or postflight, and never remove the transaction rollbacks.
 begin;
 
 select set_config('request.jwt.claim.sub', '<ADMIN_USER_ID>', true);
@@ -153,10 +156,7 @@ select set_config('request.jwt.claim.sub', '<SHOP_MANAGER_USER_ID>', true);
 set local role authenticated;
 
 update public.orders
-set
-  status = 'delivered',
-  total_kobo = 1,
-  payment_status = 'paid'
+set status = 'cancelled'
 where id = '00000000-0000-0000-0000-000000000000';
 
 rollback;
@@ -167,10 +167,7 @@ select set_config('request.jwt.claim.sub', '<CUSTOMER_USER_ID>', true);
 set local role authenticated;
 
 update public.orders
-set
-  status = 'delivered',
-  total_kobo = 1,
-  payment_status = 'paid'
+set status = 'cancelled'
 where id = '00000000-0000-0000-0000-000000000000';
 
 rollback;

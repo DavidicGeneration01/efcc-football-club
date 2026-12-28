@@ -1,3 +1,4 @@
+-- Parked: this seed migration is excluded from the active rollout.
 do $seed_guard$
 begin
   if not exists (

@@ -1,3 +1,5 @@
+begin;
+
 -- Additive evolution only. public.products and public.product_variants keep
 -- their existing identities and rows.
 create table if not exists public.store_migration_snapshots (
@@ -7,8 +9,14 @@ create table if not exists public.store_migration_snapshots (
   products_count bigint not null,
   order_items_count bigint not null,
   null_product_id_order_items_count bigint not null,
+  products_state_hash text,
+  variants_state_hash text,
   measured_at timestamptz not null default now()
 );
+
+alter table public.store_migration_snapshots
+  add column if not exists products_state_hash text,
+  add column if not exists variants_state_hash text;
 
 alter table public.store_migration_snapshots enable row level security;
 alter table public.store_migration_snapshots force row level security;
@@ -18,14 +26,53 @@ insert into public.store_migration_snapshots (
   phase,
   products_count,
   order_items_count,
-  null_product_id_order_items_count
+  null_product_id_order_items_count,
+  products_state_hash,
+  variants_state_hash
 )
 select
   '0029',
   'before',
   (select count(*) from public.products),
   (select count(*) from public.order_items),
-  (select count(*) from public.order_items where product_id is null);
+  (select count(*) from public.order_items where product_id is null),
+  (
+    select md5(
+      coalesce(
+        string_agg(
+          jsonb_build_array(
+            p.id,
+            to_jsonb(p) -> 'name',
+            to_jsonb(p) -> 'slug',
+            to_jsonb(p) -> 'active',
+            to_jsonb(p) -> 'status',
+            to_jsonb(p) -> 'price_ngn',
+            to_jsonb(p) -> 'promo_price_ngn'
+          )::text,
+          E'\n' order by p.id
+        ),
+        ''
+      )
+    )
+    from public.products p
+  ),
+  (
+    select md5(
+      coalesce(
+        string_agg(
+          jsonb_build_array(
+            v.id,
+            v.product_id,
+            to_jsonb(v) -> 'stock_quantity',
+            coalesce(to_jsonb(v) ->> 'reserved_quantity', '0')
+          )::text,
+          E'\n' order by v.id
+        ),
+        ''
+      )
+    )
+    from public.product_variants v
+  );
 
 alter table public.products
   add column if not exists status text,
@@ -60,14 +107,8 @@ begin
 end;
 $column$;
 
--- Backfill only the new status field from the existing active flag.
-update public.products
-set status = case when active then 'published' else 'unpublished' end
-where status is null;
-
 alter table public.products
-  alter column status set default 'draft',
-  alter column status set not null;
+  alter column status set default 'draft';
 
 do $guard$
 begin
@@ -130,6 +171,27 @@ alter table public.product_variants
   add column if not exists reserved_quantity integer not null default 0,
   add column if not exists created_at timestamptz not null default now(),
   add column if not exists updated_at timestamptz not null default now();
+
+-- Availability and reservation arithmetic require a known reservation count.
+-- A NULL means no reserved stock was recorded, so initialize only NULL values
+-- to zero; preserve every known reservation and stock_quantity exactly.
+do $inventory_guard$
+begin
+  if exists (
+    select 1
+    from public.product_variants
+    where stock_quantity is null
+      or stock_quantity < 0
+    or (
+      reserved_quantity is not null
+      and (reserved_quantity < 0 or reserved_quantity > stock_quantity)
+    )
+  ) then
+    raise exception
+      '0029 cannot apply: existing variant stock/reserved quantities violate the non-negative reservation bounds.';
+  end if;
+end;
+$inventory_guard$;
 
 update public.product_variants
 set reserved_quantity = 0
@@ -231,7 +293,10 @@ create policy "Public can read active products"
 on public.products
 for select
 to anon, authenticated
-using (status = 'published' and active = true);
+using (
+  active = true
+  and status = 'published'
+);
 
 drop policy if exists "Shop staff manage products" on public.products;
 create policy "Shop staff manage products"
@@ -258,8 +323,8 @@ using (
     select 1
     from public.products p
     where p.id = product_variants.product_id
-      and p.status = 'published'
       and p.active = true
+      and p.status = 'published'
   )
 );
 
@@ -276,11 +341,52 @@ insert into public.store_migration_snapshots (
   phase,
   products_count,
   order_items_count,
-  null_product_id_order_items_count
+  null_product_id_order_items_count,
+  products_state_hash,
+  variants_state_hash
 )
 select
   '0029',
   'after',
   (select count(*) from public.products),
   (select count(*) from public.order_items),
-  (select count(*) from public.order_items where product_id is null);
+  (select count(*) from public.order_items where product_id is null),
+  (
+    select md5(
+      coalesce(
+        string_agg(
+          jsonb_build_array(
+            p.id,
+            to_jsonb(p) -> 'name',
+            to_jsonb(p) -> 'slug',
+            to_jsonb(p) -> 'active',
+            to_jsonb(p) -> 'status',
+            to_jsonb(p) -> 'price_ngn',
+            to_jsonb(p) -> 'promo_price_ngn'
+          )::text,
+          E'\n' order by p.id
+        ),
+        ''
+      )
+    )
+    from public.products p
+  ),
+  (
+    select md5(
+      coalesce(
+        string_agg(
+          jsonb_build_array(
+            v.id,
+            v.product_id,
+            to_jsonb(v) -> 'stock_quantity',
+            coalesce(to_jsonb(v) ->> 'reserved_quantity', '0')
+          )::text,
+          E'\n' order by v.id
+        ),
+        ''
+      )
+    )
+    from public.product_variants v
+  );
+
+commit;

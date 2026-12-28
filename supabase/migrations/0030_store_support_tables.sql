@@ -1,3 +1,10 @@
+begin;
+
+alter table public.orders
+  add column if not exists idempotency_key uuid,
+  add column if not exists payment_status text,
+  add column if not exists updated_at timestamptz;
+
 insert into public.store_migration_snapshots (
   migration_name,
   phase,
@@ -491,14 +498,26 @@ as $function$
 declare
   v_order public.orders;
   v_from text;
-  v_payment_status text;
 begin
   if not public.has_store_role() then
     raise exception 'Store role required';
   end if;
 
+  if p_to_status is null
+    or p_to_status not in (
+      'pending', 'paid', 'processing', 'shipped',
+      'completed', 'cancelled', 'refunded'
+    )
+  then
+    raise exception 'Unsupported order status';
+  end if;
+
   if p_to_status = 'paid' then
     raise exception 'Paid status must be set only by verified payment functions';
+  end if;
+
+  if p_to_status = 'refunded' then
+    raise exception 'Refund status must be set only after provider refund confirmation';
   end if;
 
   select *
@@ -513,40 +532,39 @@ begin
 
   v_from := v_order.status;
 
-  if v_from = 'pending_payment' and p_to_status = 'cancelled' then
-    null;
-  elsif v_from = 'pending' and p_to_status = 'cancelled' then
-    null;
-  elsif v_from = 'payment_processing' and p_to_status in ('cancelled') then
-    null;
-  elsif v_from = 'paid' and p_to_status in ('processing', 'cancelled', 'refunded') then
-    null;
-  elsif v_from = 'processing' and p_to_status in ('ready_for_dispatch', 'cancelled', 'refunded') then
-    null;
-  elsif v_from = 'ready_for_dispatch' and p_to_status in ('shipped', 'cancelled') then
-    null;
-  elsif v_from = 'shipped' and p_to_status in ('delivered', 'refunded') then
-    null;
-  elsif v_from = 'completed' and p_to_status in ('delivered', 'refunded') then
-    null;
-  elsif v_from = 'delivered' and p_to_status = 'refunded' then
-    null;
-  elsif v_from = 'cancelled' or v_from = 'refunded' then
-    raise exception 'Terminal order status cannot change';
+  if v_from = 'pending' and p_to_status = 'cancelled' then
+    if v_order.payment_provider = 'paystack'
+      or v_order.payment_status = 'pending'
+    then
+      raise exception 'A pending Paystack payment cannot be manually cancelled';
+    elsif v_order.payment_status is not null then
+      raise exception 'Payment failure or expiry must use its controlled flow';
+    end if;
+  elsif v_from = 'paid' and p_to_status = 'processing' then
+    if v_order.payment_status is distinct from 'paid' then
+      raise exception 'Only paid orders can enter processing';
+    end if;
+  elsif v_from = 'processing' and p_to_status = 'shipped' then
+    if v_order.payment_status is distinct from 'paid' then
+      raise exception 'Only paid orders can be shipped';
+    end if;
+    if coalesce(
+      (pg_catalog.to_jsonb(v_order) ->> 'needs_stock_review')::boolean,
+      false
+    ) then
+      raise exception 'Stock review must be resolved before shipment';
+    end if;
+  elsif v_from = 'shipped' and p_to_status = 'completed' then
+    if v_order.payment_status is distinct from 'paid' then
+      raise exception 'Only paid orders can be completed';
+    end if;
   else
     raise exception 'Invalid order status transition';
   end if;
 
-  v_payment_status := case
-    when p_to_status = 'cancelled' then 'cancelled'
-    when p_to_status = 'refunded' then 'refunded'
-    else v_order.payment_status
-  end;
-
   update public.orders
   set
     status = p_to_status,
-    payment_status = v_payment_status,
     updated_at = now()
   where id = p_order_id
   returning * into v_order;
@@ -571,6 +589,8 @@ $function$;
 revoke all on function public.store_transition_order_status(uuid, text) from public, anon;
 grant execute on function public.store_transition_order_status(uuid, text) to authenticated;
 alter function public.store_transition_order_status(uuid, text) owner to postgres;
+comment on function public.store_transition_order_status(uuid, text) is
+  'Staff delivery workflow: completed means delivery confirmed. Pending Paystack cancellation, failure, expiry, and refunds use controlled provider flows.';
 
 create or replace function public.store_adjust_variant_stock(
   p_variant_id uuid,
@@ -698,3 +718,5 @@ select
   (select count(*) from public.products),
   (select count(*) from public.order_items),
   (select count(*) from public.order_items where product_id is null);
+
+commit;

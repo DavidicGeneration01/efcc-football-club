@@ -1,3 +1,5 @@
+begin;
+
 create or replace function public.can_read_store_media(p_media_id uuid)
 returns boolean
 language sql
@@ -83,6 +85,8 @@ using (
     )
   )
 );
+
+commit;
 
 drop policy if exists "Public can read published library and player media objects"
   on storage.objects;
