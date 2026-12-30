@@ -1,0 +1,147 @@
+name: EFCC Store authorization
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/efcc-store-authorization.yml"
+      - "supabase/migrations/0001_initial.sql"
+      - "supabase/migrations/0005_media_security_hardening.sql"
+      - "supabase/migrations/0028_store_role_wrapper.sql"
+      - "supabase/migrations/0029_store_core_schema.sql"
+      - "supabase/migrations/0040_store_customer_cart_and_catalog_images.sql"
+      - "supabase/migrations/0041_store_variant_read_rpcs.sql"
+      - "app/api/admin/store/**"
+      - "app/api/store/**"
+      - "app/admin/(dashboard)/store/**"
+      - "app/shop/**"
+      - "components/store/**"
+      - "lib/store/**"
+      - "tests/store-auth-ci/**"
+      - "tests/store-*.test.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  store-authorization:
+    name: Isolated Store authorization tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+
+      - name: Verify isolated workspace safety
+        shell: bash
+        run: |
+          set -euo pipefail
+          workdir="$GITHUB_WORKSPACE/tests/store-auth-ci"
+          config="$workdir/supabase/config.toml"
+          test -f "$config"
+          grep -Fx 'project_id = "efcc-store-auth-ci"' "$config" >/dev/null
+          if [[ "$(grep -Ec '^project_id[[:space:]]*=' "$config")" -ne 1 ]]; then
+            echo "Isolated config must contain exactly one project identifier" >&2
+            exit 1
+          fi
+          for marker in \
+            "$workdir/supabase/.temp/project-ref" \
+            "$workdir/.supabase/project.json" \
+            "$workdir/supabase/.temp/linked-project.json"; do
+            if [[ -e "$marker" ]]; then
+              echo "Isolated workspace contains a Supabase project link marker" >&2
+              exit 1
+            fi
+          done
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_DB_URL SUPABASE_PROJECT_ID SUPABASE_URL NEXT_PUBLIC_SUPABASE_URL DATABASE_URL POSTGRES_URL POSTGRES_URL_NON_POOLING; do
+            if [[ -n "${!name:-}" ]]; then
+              echo "Refusing to run with externally supplied $name" >&2
+              exit 1
+            fi
+          done
+          echo "Isolated project identifier and unlinked workspace verified"
+
+      - name: Start local PostgreSQL, Auth, PostgREST, and Kong
+        shell: bash
+        run: |
+          set -euo pipefail
+          workdir="$GITHUB_WORKSPACE/tests/store-auth-ci"
+          log="$RUNNER_TEMP/efcc-store-auth-supabase-start.log"
+          supabase --workdir "$workdir" start \
+            --exclude realtime,storage-api,imgproxy,postgres-meta,studio,mailpit,edge-runtime,logflare,vector,supavisor \
+            >"$log" 2>&1 || {
+              echo "Local Supabase startup failed; private startup details were suppressed." >&2
+              exit 1
+            }
+          status_file="$RUNNER_TEMP/efcc-store-auth-supabase-status.env"
+          supabase --workdir "$workdir" status --output env >"$status_file" 2>/dev/null
+          set -a
+          source "$status_file"
+          set +a
+          api_url="${API_URL:-${SUPABASE_URL:-}}"
+          anon_key="${ANON_KEY:-${SUPABASE_ANON_KEY:-}}"
+          service_key="${SERVICE_ROLE_KEY:-${SUPABASE_SERVICE_ROLE_KEY:-}}"
+          db_url="${DB_URL:-}"
+          if [[ ! "$api_url" =~ ^http://(127\.0\.0\.1|localhost):[0-9]+$ ]]; then
+            echo "Supabase API did not resolve to a local loopback address" >&2
+            exit 1
+          fi
+          if [[ ! "$db_url" =~ ^postgres(ql)?://[^@]+@(127\.0\.0\.1|localhost):[0-9]+/ ]]; then
+            echo "Supabase database did not resolve to a local loopback address" >&2
+            exit 1
+          fi
+          test -n "$anon_key" && test -n "$service_key"
+          printf '::add-mask::%s\n' "$anon_key"
+          printf '::add-mask::%s\n' "$service_key"
+          printf '::add-mask::%s\n' "$db_url"
+          {
+            printf 'CI_SUPABASE_URL=%s\n' "$api_url"
+            printf 'CI_SUPABASE_ANON_KEY=%s\n' "$anon_key"
+            printf 'CI_SUPABASE_SERVICE_ROLE_KEY=%s\n' "$service_key"
+            printf 'CI_SUPABASE_DB_URL=%s\n' "$db_url"
+          } >> "$GITHUB_ENV"
+          echo "Local API and database loopback addresses verified; generated keys remain masked from logs"
+
+      - name: Apply purpose-built fixture and exact 0041 migration locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql "$CI_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
+            -f tests/store-auth-ci/fixtures/catalog-schema.sql \
+            >/dev/null
+          psql "$CI_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
+            -f tests/store-auth-ci/fixtures/catalog-data.sql \
+            >/dev/null
+          psql "$CI_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/0041_store_variant_read_rpcs.sql \
+            >/dev/null
+          psql "$CI_SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
+            -f tests/store-auth-ci/fixtures/assert-function-security.sql
+
+      - name: Exercise real GoTrue tokens and PostgREST authorization
+        run: node tests/store-auth-ci/run.mjs
+
+      - name: Stop isolated Supabase stack
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          workdir="$GITHUB_WORKSPACE/tests/store-auth-ci"
+          if [[ -f "$workdir/supabase/config.toml" ]]; then
+            supabase --workdir "$workdir" stop >"$RUNNER_TEMP/efcc-store-auth-supabase-stop.log" 2>&1 || {
+              echo "Supabase cleanup returned a nonzero status; runner cleanup will remove its containers." >&2
+              exit 1
+            }
+          fi
